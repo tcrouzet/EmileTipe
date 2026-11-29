@@ -14,7 +14,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from script import config
-from script.bls.bls import box_least_squares, read_kepler_csv
+from script.bls.mybls.classic import box_least_squares
+from script.bls.preprocessing.data import read_kepler_csv
 
 
 def _analyse_curve(task: tuple[int, int, list[float], int]) -> dict:

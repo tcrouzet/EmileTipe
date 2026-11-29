@@ -3,6 +3,7 @@ set -euo pipefail
 
 cd "$(dirname "$0")"
 
+export PYTHONPYCACHEPREFIX="$PWD/__pycache__"
 PYTHON_BIN=".venv/bin/python"
 DATA_WORKERS="${DATA_WORKERS:-4}"
 STEP="${1:-all}"

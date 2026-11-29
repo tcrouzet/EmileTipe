@@ -1,11 +1,10 @@
-"""Pretraitement robuste des courbes de lumiere Kepler."""
+"""Fonctions communes de prétraitement des courbes de lumière."""
 
 from __future__ import annotations
 
 import math
 import statistics
 from collections.abc import Iterable, Sequence
-
 
 def robust_location_scale(values: Sequence[float]) -> tuple[float, float]:
     """Retourne la mediane et une estimation robuste de l'ecart-type."""

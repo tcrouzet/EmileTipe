@@ -1,7 +1,7 @@
 import random
 import unittest
 
-from script.bls.official import official_box_least_squares
+from script.bls.astropy.official import official_box_least_squares
 
 
 class OfficialBLSTest(unittest.TestCase):

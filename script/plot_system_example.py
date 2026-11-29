@@ -11,8 +11,8 @@ import matplotlib.pyplot as plt
 import numpy as np
 
 from script import config
-from script.bls.bls import read_kepler_fits_system
-from script.bls.preprocessing import preprocess_flux
+from script.bls.preprocessing.common import preprocess_flux
+from script.bls.preprocessing.data import read_kepler_fits_system
 
 
 def manifest_row(dataset_dir: Path, kepid: int) -> dict[str, str]:

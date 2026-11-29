@@ -14,8 +14,9 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from script import config
-from script.bls.bls import box_least_squares, read_kepler_fits_system
-from script.bls.official import official_box_least_squares
+from script.bls.astropy.official import official_box_least_squares
+from script.bls.mybls.classic import box_least_squares
+from script.bls.preprocessing.data import read_kepler_fits_system
 
 
 def _analyse(task: tuple[str, int, str, str, int, str, str, float | None]) -> dict:

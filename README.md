@@ -5,17 +5,19 @@
 Le but du projet est de comparer deux méthodes sur **exactement les mêmes observations** :
 
 1. le **Box Least Squares** (BLS), méthode classique conçue spécialement pour rechercher des transits planétaires ;
-2. un **réseau de neurones**, qui sera développé dans une deuxième étape.
+2. un **réseau de neurones**.
 
 La question n'est pas simplement « quelle méthode donne le plus grand pourcentage ? ». Elle est plus précise :
 
 > Sur un ensemble réaliste contenant très peu de systèmes planétaires, un réseau de neurones retrouve-t-il davantage de planètes que le BLS sans produire trop de fausses alertes ?
 
-La première version du projet construit donc un dataset commun de 3 000 systèmes Kepler, applique un BLS fondé sur Astropy et mesure ses performances. Ce résultat sera la référence à battre.
+> Un réseau de neuronnes est-il plus optimisé énergétiquement en temps de calcul ?
+
+Les deux méthodes seront testées sur un dataset de 3 000 systèmes Kepler.
 
 Le [tableau de bord public](https://tcrouzet.github.io/EmileTipe/) permet d'examiner les résultats système par système.
 
-## Vue d'ensemble : du télescope à la décision
+## Vue d'ensemble
 
 Avant d'entrer dans les détails, voici toute la chaîne de traitement :
 
@@ -26,9 +28,9 @@ Lumière d'une étoile
 Mesures Kepler : date + flux lumineux
         │
         ▼
-Fichiers FITS de plusieurs quarters
+Fichiers FITS
         │
-        ├──────────────► catalogues NASA ──► label connu
+        ├──────────────► catalogues NASA ──► label (planète ou pas)
         │                                      │
         ▼                                      │
 Nettoyage et normalisation                     │
@@ -37,7 +39,7 @@ Nettoyage et normalisation                     │
 Deux vecteurs : temps tᵢ et flux yᵢ            │
         │                                      │
         ▼                                      │
-BLS : recherche d'une baisse périodique        │
+Recherche d'une baisse périodique              │
         │                                      │
         ▼                                      │
 Score puis décision « détecté / non détecté »  │
@@ -47,10 +49,8 @@ Score puis décision « détecté / non détecté »  │
 
 Il faut retenir une séparation essentielle :
 
-- le BLS reçoit les **mesures de temps et de flux** ;
+- les méthodes reçoivent les **mesures de temps et de flux** ;
 - le label issu des catalogues n'est utilisé qu'après le calcul, pour vérifier si la réponse est juste.
-
-La période connue d'une planète, son nom et sa durée cataloguée ne sont jamais donnés au BLS pour l'aider à chercher. Les utiliser comme entrée serait une fuite de la réponse attendue.
 
 ---
 
@@ -58,7 +58,7 @@ La période connue d'une planète, son nom et sa durée cataloguée ne sont jama
 
 ### 1.1 Une étoile devient une série de nombres
 
-Kepler a observé continuellement plus de 150 000 étoiles. Pour chaque étoile, le télescope mesure la lumière reçue à intervalles réguliers.
+Du 7 mars 2009 (date de son lancement) au 30 octobre 2018, Kepler a observé continuellement plus de 150 000 étoiles. Pour chaque étoile, le télescope mesure la lumière reçue à intervalles réguliers.
 
 Une observation élémentaire peut être représentée par un couple :
 
@@ -79,6 +79,8 @@ où :
 - `n` est le nombre de mesures disponibles.
 
 La grandeur intéressante n'est donc pas le flux à une date isolée, mais son évolution au cours du temps. La représentation graphique de `F` en fonction de `t` est appelée **courbe de lumière**.
+
+[Voir l'exemple](https://tcrouzet.github.io/EmileTipe/example.html)
 
 ### 1.2 Pourquoi un transit fait-il baisser le flux ?
 
@@ -646,7 +648,56 @@ Autrement dit, il compare la courbe à une ligne presque constante puis demande 
 
 Le calcul est répété pour un grand nombre de périodes. La période donnant le meilleur signal devient le candidat principal du système.
 
-### 7.5 Domaine réellement exploré
+### 7.5 Les deux implémentations comparées
+
+Le projet applique le même prétraitement à deux implémentations du BLS :
+
+```text
+script/bls/
+├── preprocessing/   lecture et préparation communes des courbes
+├── mybls/           implémentation pédagogique écrite dans ce projet
+└── astropy/          appel à la bibliothèque scientifique Astropy
+```
+
+MyBLS sert à montrer chaque étape du calcul avec du code Python lisible. Astropy fournit ensuite la méthode scientifique de référence, avec une grille beaucoup plus fine et des diagnostics supplémentaires. La comparaison porte sur la recherche BLS, puisque les deux méthodes reçoivent les mêmes temps et le même flux préparé.
+
+### 7.6 Comment MyBLS construit-il les périodes testées ?
+
+MyBLS ne connaît pas la période de la planète. `period_grid(minimum, maximum, count)` dans `script/bls/mybls/search.py` construit une liste régulièrement espacée. L'évaluation réelle appelle :
+
+```python
+periods = period_grid(0.5, 30.0, 300)
+```
+
+Le pas vaut :
+
+```text
+(30,0 - 0,5) / (300 - 1) = 0,0987 jour
+```
+
+La liste commence donc approximativement par `0,5000`, `0,5987`, `0,6973` et se termine par `30,0000` jours. Ces valeurs sont générées en mémoire. Elles ne viennent ni du catalogue ni de la période connue de la planète.
+
+Pour chacune des 300 périodes, MyBLS essaie :
+
+1. les durées `0,08`, `0,20` et `0,50` jour ;
+2. 100 positions possibles de la boîte dans le cycle ;
+3. tous les couples période, durée et position ainsi formés.
+
+`fit_box` sépare alors les mesures situées dans la boîte de celles situées hors de la boîte. Il calcule la moyenne de chaque groupe et l'erreur quadratique du modèle. Une boîte n'est conservée que si le flux moyen est plus faible dedans que dehors.
+
+La puissance MyBLS est :
+
+```text
+puissance = erreur du modèle constant - erreur du modèle avec boîte
+```
+
+La boîte qui maximise cette réduction d'erreur devient le résultat MyBLS.
+
+### 7.7 Résultat produit par MyBLS
+
+MyBLS renvoie la période, la durée, la position du transit, sa profondeur, les niveaux moyens dans et hors transit, le nombre de mesures dans la boîte et la puissance obtenue. Trouver une boîte ne suffit pas pour déclarer une exoplanète : même une étoile sans planète possède toujours un meilleur essai parmi tous ceux testés.
+
+### 7.8 Domaine exploré par Astropy
 
 L'implémentation sépare la recherche en trois bandes :
 
@@ -668,7 +719,7 @@ Une étude de convergence a vérifié la densité de la grille sur les 32 positi
 
 Passer de 100 000 à 200 000 ne retrouve aucun système supplémentaire dans ce test. La grille de 100 000 est donc conservée pour réduire le temps de calcul.
 
-### 7.6 Pourquoi utiliser Astropy ?
+### 7.9 Pourquoi utiliser Astropy ?
 
 Le calcul est réalisé par [`astropy.timeseries.BoxLeastSquares`](https://docs.astropy.org/en/stable/timeseries/bls.html), avec :
 
@@ -691,7 +742,7 @@ Références :
 
 La dépendance est bornée dans `requirements.txt` à `astropy>=8,<9`.
 
-### 7.7 Ce que renvoie le BLS pour un système
+### 7.10 Ce que renvoie Astropy pour un système
 
 Pour le meilleur motif trouvé, le programme enregistre notamment :
 
@@ -717,7 +768,25 @@ Une étoile variable peut produire une oscillation presque sinusoïdale. Une bin
 
 Astropy calcule donc des statistiques supplémentaires avec `compute_stats`. Le projet compare notamment le modèle en boîte à un modèle harmonique, plus adapté à une variation lisse.
 
-### 8.2 Score de contrôle utilisé
+### 8.2 Score et seuil de MyBLS
+
+MyBLS transforme sa puissance en score relatif :
+
+```text
+score = puissance de la meilleure boîte / erreur du modèle constant
+```
+
+MyBLS n'est pas entraîné : il ne modifie aucun poids et n'apprend aucun modèle. Seul son seuil de décision est calibré.
+
+Les données de calibration se trouvent dans le dataset général :
+
+- `data/kepler_3000/manifest.csv` fournit les identifiants et les labels ;
+- `data/kepler_3000/fits/<kepid>/` contient les courbes ;
+- `script/evaluate_mybls.py` prend les 5 premières étoiles `CONFIRMED` et les 45 premières étoiles `CONTROL` dont le `split` vaut `train`.
+
+Le label `CONFIRMED` vient du catalogue Kepler. Le label `CONTROL` désigne ici une étoile sans KOI ni TCE catalogué. `script/calibrate.py` essaie les seuils possibles sur ces 50 scores et retient celui qui maximise F1. Ce seuil est ensuite appliqué sans modification à 5 autres étoiles `CONFIRMED` et 45 autres étoiles `CONTROL` du groupe `validation`.
+
+### 8.3 Score de contrôle utilisé par Astropy
 
 On note :
 
@@ -734,7 +803,7 @@ Dans la convention renvoyée ici par Astropy, une valeur négative de `ΔlogL_ha
 
 Ce score de contrôle est construit autour des statistiques du BLS Astropy ; ce n'est pas une constante officielle valable pour toute étude.
 
-### 8.3 Choix du seuil
+### 8.4 Choix du seuil Astropy
 
 Une décision nécessite un seuil `T` :
 
@@ -747,7 +816,7 @@ Un seuil faible retrouve davantage de planètes mais accepte davantage de faux p
 
 Le seuil opérationnel est `162,8`, arrondi depuis `162,771681…`. Il maximise le score F1 sur les données de développement dans la plupart des plis.
 
-### 8.4 Validation croisée à six plis, étape par étape
+### 8.5 Validation croisée Astropy à six plis, étape par étape
 
 Même si le BLS n'apprend pas des millions de poids, choisir son score et son seuil à partir des labels est déjà une forme d'ajustement. Pour ne pas mesurer le résultat sur les mêmes objets qui ont choisi le seuil :
 
@@ -901,8 +970,8 @@ pip install -r requirements.txt
 ### 11.2 Construire ou reprendre le dataset
 
 ```bash
-.venv/bin/python -m script.dataset.build manifest
-.venv/bin/python -m script.dataset.build download --fallback
+./python.sh -m script.dataset.build manifest
+./python.sh -m script.dataset.build download --fallback
 ```
 
 Le téléchargement est reprenable. Les fichiers déjà validés ne sont pas téléchargés une seconde fois. L'état est conservé dans `data/kepler_3000/download_status.csv`.
@@ -928,43 +997,54 @@ Le nombre de téléchargements simultanés vaut 4 par défaut et peut être modi
 DATA_WORKERS=8 ./data_training.sh
 ```
 
-### 11.3 Calculer les scores BLS
+### 11.3 Calibrer et évaluer MyBLS
 
 ```bash
-.venv/bin/python -m script.evaluate_fits --split train --engine official \
+./python.sh -m script.evaluate_mybls --split train \
+  --output data/bls-mybls-calibration.json
+./python.sh -m script.calibrate data/bls-mybls-calibration.json
+./python.sh -m script.evaluate_mybls --split validation \
+  --threshold SEUIL --output data/bls-mybls-validation-sample.json
+```
+
+La deuxième commande affiche la valeur `threshold` à utiliser à la place de `SEUIL` dans la troisième.
+
+### 11.4 Calculer les scores Astropy
+
+```bash
+./python.sh -m script.evaluate_fits --split train --engine official \
   --threshold 162.8 --output data/bls-official-train.json
-.venv/bin/python -m script.evaluate_fits --split validation --engine official \
+./python.sh -m script.evaluate_fits --split validation --engine official \
   --threshold 162.8 --output data/bls-official-validation.json
-.venv/bin/python -m script.evaluate_fits --split test --engine official \
+./python.sh -m script.evaluate_fits --split test --engine official \
   --threshold 162.8 --output data/bls-official-test.json
 ```
 
-### 11.4 Refaire la validation croisée et le dashboard
+### 11.5 Refaire la validation croisée et le dashboard
 
 ```bash
-.venv/bin/python -m script.cross_validate_official_bls
-.venv/bin/python script/export_official_dashboard.py
+./python.sh -m script.cross_validate_official_bls
+./python.sh script/export_official_dashboard.py
 ```
 
-### 11.5 Régénérer la figure d'exemple
+### 11.6 Régénérer la figure d'exemple
 
 ```bash
-.venv/bin/python -m script.plot_system_example
+./python.sh -m script.plot_system_example
 ```
 
-### 11.6 Lancer le dashboard localement
+### 11.7 Lancer le dashboard localement
 
 ```bash
-cd web
-../.venv/bin/python -m http.server 8000
+./python.sh web/server.py
 ```
 
 Puis ouvrir <http://localhost:8000>. La version publique est déployée automatiquement sur [GitHub Pages](https://tcrouzet.github.io/EmileTipe/) lorsque `web/` change sur `main`.
 
-### 11.7 Exécuter les tests
+### 11.8 Exécuter les tests
 
 ```bash
-.venv/bin/python -m unittest discover -s tests -v
+./python.sh -m unittest discover -s tests -v
 ```
 
 ---
@@ -986,8 +1066,9 @@ data/kepler_training/
 script/
   config.py                    paramètres communs
   dataset/build.py             création du dataset
-  bls/official.py              appel au BLS Astropy
-  bls/preprocessing.py         normalisation et filtrage
+  bls/preprocessing/           lecture, normalisation et filtrage communs
+  bls/mybls/                   implémentation pédagogique du projet
+  bls/astropy/                 appel à la bibliothèque Astropy
   evaluate_fits.py             calcul des scores sur les systèmes
   cross_validate_official_bls.py
                                choix hors pli du score et du seuil

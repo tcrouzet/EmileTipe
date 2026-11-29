@@ -1,0 +1,45 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="theme-color" content="#ffffff">
+  <title>EmileType — Transit réel</title>
+  <link rel="stylesheet" href="styles.css">
+</head>
+<body>
+  <main>
+    <header class="example-header">
+      <a href="index.html">Accueil</a>
+      <h1>Kepler-1089 b</h1>
+      <p class="lede">12 mesures réelles avant, pendant et après un transit.</p>
+    </header>
+    <section class="panel example-panel">
+      <div class="panel-heading">
+        <div><p class="section-label">Courbe de lumière</p><h2>Mesures réelles et approximation BLS</h2></div>
+        <div class="legend"><span class="dot measured"></span> mesures <span class="dot box-model"></span> boîte BLS</div>
+      </div>
+      <canvas id="light-curve-chart" height="320" aria-label="Courbe réelle et approximation BLS de Kepler-1089 b"></canvas>
+    </section>
+    <section class="panel example-panel">
+      <div class="panel-heading">
+        <div><p class="section-label">Données brutes</p><h2>Mesures du CSV</h2></div>
+        <a href="kepler-1089-b.csv" download>Télécharger le CSV</a>
+      </div>
+      <p class="data-intro">Chaque ligne vient d'une mesure réelle de la courbe Kepler publiée par MAST. Le projet conserve son heure, puis transforme seulement son flux pour l'exprimer par rapport à la luminosité médiane de l'étoile.</p>
+      <div class="table-scroll">
+        <table>
+          <thead><tr><th><a href="#note-time">time_bkjd<sup>1</sup></a></th><th><a href="#note-source-flux">pdcsap_flux_e_per_s<sup>2</sup></a></th><th><a href="#note-flux">relative_flux<sup>3</sup></a></th></tr></thead>
+          <tbody id="raw-data-body"></tbody>
+        </table>
+      </div>
+      <ol class="field-notes">
+        <li id="note-time"><code>time_bkjd</code> est le timestamp de la mesure, exprimé en jours. La valeur 0 correspond au 1er janvier 2009 à 12:00 UTC ; la valeur 1 correspond au lendemain à la même heure. « Barycentrique » signifie que l'heure est corrigée du mouvement de l'observatoire par rapport au centre du Système solaire, afin de dater précisément les répétitions du transit. Kepler enregistre ce temps sous la forme <code>BJD − 2454833,0</code>. Voir le <a href="https://archive.stsci.edu/files/live/sites/mast/files/home/missions-and-data/kepler/_documents/archive_manual.pdf">Kepler Archive Manual</a>.</li>
+        <li id="note-source-flux"><code>pdcsap_flux_e_per_s</code> est la valeur source réelle du dataset, copiée sans modification depuis la colonne FITS <code>PDCSAP_FLUX</code>. Kepler reçoit des photons, mais son détecteur CCD convertit leur énergie en charge électrique. Le pipeline mesure cette charge et la rapporte à la durée d'exposition : l'unité enregistrée est donc l'électron par seconde (<code>e−/s</code>), pas le photon par seconde. Cette valeur reste proportionnelle à la lumière reçue, mais elle dépend aussi du rendement du détecteur et des corrections appliquées par le pipeline. Voir le <a href="https://archive.stsci.edu/files/live/sites/mast/files/home/missions-and-data/kepler/_documents/archive_manual.pdf">Kepler Archive Manual</a>.</li>
+        <li id="note-flux"><code>relative_flux</code> est calculé par ce projet à partir de <code>PDCSAP_FLUX</code>. Pour chaque quarter, le calcul est <code>PDCSAP_FLUX / flux médian − 1</code>. La valeur 0 correspond à la luminosité médiane, −0,001 à 0,1 % de moins et 0,001 à 0,1 % de plus. Voir le <a href="https://archive.stsci.edu/files/live/sites/mast/files/home/missions-and-data/kepler/_documents/archive_manual.pdf">Kepler Archive Manual</a>.</li>
+      </ol>
+    </section>
+  </main>
+  <script src="example.js?v=1795962906"></script>
+</body>
+</html>

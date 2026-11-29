@@ -1,4 +1,4 @@
-"""BLS de référence fondé sur l'implémentation officielle d'Astropy."""
+"""BLS de référence fondé sur la bibliothèque Astropy."""
 
 from __future__ import annotations
 
@@ -10,7 +10,7 @@ import numpy as np
 from astropy.timeseries import BoxLeastSquares
 
 from script import config
-from script.bls.preprocessing import preprocess_flux
+from script.bls.preprocessing.common import preprocess_flux
 
 
 # Les durées doivent toutes être strictement inférieures à la période minimale

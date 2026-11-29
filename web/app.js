@@ -21,27 +21,63 @@ function setScore(name, value) {
   $(`${name}-bar`).style.width = `${Number.isFinite(value) ? value * 100 : 0}%`;
 }
 
-function verdict(row, detected, positiveLabel) {
-  const real = row.label === positiveLabel;
-  if (real && detected) return ["Juste", "good"];
-  if (!real && !detected) return ["Juste", "neutral"];
-  if (detected) return ["Fausse alerte", "bad"];
-  return ["Transit manqué", "bad"];
+function comparisonSummary(decisions, prefix) {
+  const summary = { tp: 0, fp: 0, tn: 0, fn: 0 };
+  decisions.forEach((row) => {
+    const detected = row[`${prefix}_detected`];
+    if (row.real_positive && detected) summary.tp++; else if (!row.real_positive && detected) summary.fp++; else if (!row.real_positive) summary.tn++; else summary.fn++;
+  });
+  return summary;
 }
 
-function renderTable(results, threshold, positiveLabel, scoreField) {
-  const top = [...results].sort((a, b) => b[scoreField] - a[scoreField]).slice(0, 20);
+function renderMethodSummary(prefix, decisions) {
+  const summary = comparisonSummary(decisions, prefix);
+  const systems = decisions.length;
+  const correct = summary.tp + summary.tn;
+  $(`${prefix}-systems`).textContent = systems;
+  $(`${prefix}-real-planets`).textContent = `${summary.tp + summary.fn} positifs réels`;
+  $(`${prefix}-true-positive`).textContent = summary.tp;
+  $(`${prefix}-false-positive`).textContent = summary.fp;
+  $(`${prefix}-false-negative`).textContent = summary.fn;
+  $(`${prefix}-accuracy-count`).textContent = correct;
+  $(`${prefix}-accuracy-rate`).textContent = `${percent(ratio(correct, systems))} du total`;
+}
+
+function withCalibratedThreshold(decisions, comparison, threshold) {
+  return decisions.map((row) => {
+    const projectScore = row.project_score / comparison.project_threshold;
+    const officialScore = row.official_score / comparison.official_threshold;
+    const projectDetected = projectScore >= threshold;
+    const officialDetected = officialScore >= threshold;
+    return {
+      ...row,
+      project_normalized_score: projectScore,
+      official_normalized_score: officialScore,
+      project_detected: projectDetected,
+      official_detected: officialDetected,
+      project_correct: projectDetected === row.real_positive,
+      official_correct: officialDetected === row.real_positive,
+    };
+  });
+}
+
+function renderTable(results, positiveLabel, comparison) {
+  const decisions = new Map((comparison?.decisions || []).map((row) => [String(row.kepid), row]));
+  const top = [...results]
+    .filter((row) => decisions.has(String(row.kepid)))
+    .sort((a, b) => Number(a.kepid) - Number(b.kepid));
+  const methodCells = (decision, prefix) => `
+    <td class="mono comparison-group">${number(decision[`${prefix}_normalized_score`], 3)}</td>
+    <td class="mono">${number(decision[`${prefix}_period`], 3)} j</td>
+    <td class="mono">${number(decision[`${prefix}_duration`], 3)} j</td>
+    <td><span class="badge ${decision[`${prefix}_correct`] ? "good" : "bad"}">${decision[`${prefix}_detected`] ? "Positif" : "Négatif"}</span></td>`;
   $("results-body").innerHTML = top.map((row) => {
-    const detected = row[scoreField] >= threshold;
-    const [text, kind] = verdict(row, detected, positiveLabel);
+    const decision = decisions.get(String(row.kepid));
     return `<tr>
       <td class="mono">KIC ${row.kepid ?? String(row.row + 1).padStart(4, "0")}</td>
-      <td>${row.label === positiveLabel ? "Exoplanète" : "Aucune"}</td>
-      <td class="mono">${number(row[scoreField])}</td>
-      <td class="mono">${number(row.period_days, 3)} j</td>
-      <td class="mono">${number(row.duration_days, 3)} j</td>
-      <td><span class="badge ${detected ? "good" : "neutral"}">${detected ? "Détectée" : "Écartée"}</span></td>
-      <td><span class="badge ${kind}">${text}</span></td>
+      <td><span class="badge neutral">${row.label === positiveLabel ? "Positif" : "Négatif"}</span></td>
+      ${methodCells(decision, "project")}
+      ${methodCells(decision, "official")}
     </tr>`;
   }).join("");
 }
@@ -61,7 +97,6 @@ function drawChart(results, threshold, positiveLabel, scoreField) {
   ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "right";
   for (let y = 0; y <= yMax; y += step) {
     const py = pad.t + chartH - (y / yMax) * chartH;
-    ctx.strokeStyle = "#e8eaed"; ctx.beginPath(); ctx.moveTo(pad.l, py); ctx.lineTo(width - pad.r, py); ctx.stroke();
     ctx.fillStyle = "#5f6368"; ctx.fillText(String(y), pad.l - 9, py + 3);
   }
   const ty = pad.t + chartH - (threshold / yMax) * chartH;
@@ -82,22 +117,20 @@ function render() {
   const { metadata, results } = state.data;
   const threshold = state.threshold;
   const scoreField = metadata.score_field || "sde";
-  const c = classify(results, threshold, metadata.positive_label, scoreField);
-  const correct = c.tp + c.tn;
-  $("threshold-value").textContent = number(threshold, 1);
-  $("systems").textContent = number(results.length, 0);
-  $("real-planets").textContent = `${c.tp + c.fn} exoplanètes réelles`;
-  $("true-positive").textContent = c.tp;
-  $("false-positive").textContent = c.fp;
-  $("false-negative").textContent = c.fn;
-  $("accuracy-count").textContent = correct;
-  $("accuracy-rate").textContent = `${percent(ratio(correct, results.length))} du total`;
+  const comparison = metadata.bls_comparison;
+  const officialThreshold = threshold * comparison.official_threshold;
+  const c = classify(results, officialThreshold, metadata.positive_label, scoreField);
+  $("threshold-value").textContent = number(threshold, 2);
+  const decisions = comparison.decisions || [];
+  const thresholdDecisions = withCalibratedThreshold(decisions, comparison, threshold);
+  renderMethodSummary("project", thresholdDecisions);
+  renderMethodSummary("official", thresholdDecisions);
   [["tp", c.tp], ["fp", c.fp], ["tn", c.tn], ["fn", c.fn]].forEach(([key, value]) => $(`matrix-${key}`).textContent = value);
   setScore("precision", ratio(c.tp, c.tp + c.fp));
   setScore("recall", ratio(c.tp, c.tp + c.fn));
   setScore("specificity", ratio(c.tn, c.tn + c.fp));
-  renderTable(results, threshold, metadata.positive_label, scoreField);
-  drawChart(results, threshold, metadata.positive_label, scoreField);
+  renderTable(results, metadata.positive_label, { decisions: thresholdDecisions });
+  drawChart(results, officialThreshold, metadata.positive_label, scoreField);
 }
 
 async function load() {
@@ -107,12 +140,11 @@ async function load() {
     state.data = await response.json();
     const { metadata, results } = state.data;
     const scoreField = metadata.score_field || "sde";
-    state.threshold = metadata.default_threshold;
+    state.threshold = 1;
     $("threshold").value = state.threshold;
-    $("threshold").max = Math.max(30, Math.ceil(Math.max(...results.map((r) => r[scoreField]))));
     $("dataset-name").textContent = metadata.dataset;
     $("status-dot").classList.add("ready");
-    $("analysis-meta").textContent = `${number(metadata.periods_tested, 0)} périodes · ${number(metadata.elapsed_seconds, 1)} s de calcul`;
+    $("analysis-meta").textContent = `${metadata.bls_comparison?.systems || 0} systèmes communs`;
     $("generated-at").textContent = `Analyse du ${new Date(metadata.generated_at).toLocaleString("fr-FR")}`;
     render();
   } catch (error) {
@@ -123,5 +155,5 @@ async function load() {
 }
 
 $("threshold").addEventListener("input", (event) => { state.threshold = Number(event.target.value); render(); });
-window.addEventListener("resize", () => state.data && drawChart(state.data.results, state.threshold, state.data.metadata.positive_label, state.data.metadata.score_field || "sde"));
+window.addEventListener("resize", () => state.data && drawChart(state.data.results, state.threshold * state.data.metadata.bls_comparison.official_threshold, state.data.metadata.positive_label, state.data.metadata.score_field || "sde"));
 load();

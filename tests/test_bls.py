@@ -2,7 +2,7 @@ import math
 import random
 import unittest
 
-from script.bls.bls import box_least_squares, frequency_periods
+from script.bls.mybls.classic import box_least_squares, frequency_periods
 
 
 class BLSTest(unittest.TestCase):
