@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Calibre le seuil SDE depuis un fichier produit par script.evaluate."""
+"""Calibre un seuil BLS à partir des scores d'évaluation du jeu Kepler."""
 
 from __future__ import annotations
 
@@ -11,11 +11,13 @@ from script.metrics import best_f1_threshold
 
 
 def main() -> int:
+    """Lit les scores et affiche le seuil qui maximise F1 sur l'échantillon fourni."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("results", type=Path)
     args = parser.parse_args()
     try:
         payload = json.loads(args.results.read_text(encoding="utf-8"))
+        # Le score s'appelle sde dans le BLS classique, mais le fichier peut en indiquer un autre.
         threshold, matrix = best_f1_threshold(
             payload["results"],
             score_field=payload["metadata"].get("score_field", "sde"),

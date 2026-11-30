@@ -40,11 +40,14 @@ def prepare_folded_curve(phases: Sequence[float], flux: Sequence[float]) -> Fold
     """Trie une courbe repliée et prépare ses sommes cumulées une seule fois."""
     if len(phases) != len(flux):
         raise ValueError("phases et flux doivent avoir la même longueur")
+    # Trier ensemble : la phase et le flux restent ceux de la même mesure.
     ordered = sorted(zip(phases, flux))
     ordered_phases = [phase for phase, _ in ordered]
     ordered_flux = [value for _, value in ordered]
+    # Une copie du cycle rend continue une boîte qui traverse la phase 1.
     doubled_phases = ordered_phases + [phase + 1.0 for phase in ordered_phases]
     doubled_flux = ordered_flux + ordered_flux
+    # La somme d'une fenêtre se lit ensuite en soustrayant deux cumuls.
     prefix_flux = [0.0]
     prefix_squared_flux = [0.0]
     for value in doubled_flux:
@@ -68,12 +71,14 @@ def fit_prepared_box(
     """Ajuste une boîte avec les sommes cumulées de la courbe repliée."""
     if not 0 < duration_fraction < 1:
         raise ValueError("duration_fraction doit être comprise entre 0 et 1")
+    # Les points dans l'intervalle [début, fin[ appartiennent à la boîte.
     start = bisect_left(curve.phases, start_phase, 0, curve.points)
     stop = bisect_left(curve.phases, start_phase + duration_fraction, start, start + curve.points)
     inside_points = stop - start
     outside_points = curve.points - inside_points
     if inside_points < 2 or outside_points < 2:
         return None
+    # Les points hors de la boîte sont le total du cycle moins ceux qui sont dedans.
     inside_sum = curve.prefix_flux[stop] - curve.prefix_flux[start]
     inside_squared_sum = curve.prefix_squared_flux[stop] - curve.prefix_squared_flux[start]
     outside_sum = curve.total_flux - inside_sum
@@ -83,6 +88,7 @@ def fit_prepared_box(
     depth = outside_level - inside_level
     if depth <= 0:
         return None
+    # Quand le niveau est la moyenne : somme((y - moyenne)²) = somme(y²) - somme(y)²/n.
     squared_error = inside_squared_sum - inside_sum * inside_sum / inside_points
     squared_error += outside_squared_sum - outside_sum * outside_sum / outside_points
     return BoxFit(
@@ -113,6 +119,7 @@ def fit_box(
     inside: list[float] = []
     outside: list[float] = []
     for phase, value in zip(phases, flux):
+        # Le modulo mesure l'écart vers l'avant, y compris si la boîte passe par zéro.
         relative_phase = (phase - start_phase) % 1.0
         (inside if relative_phase < duration_fraction else outside).append(value)
 

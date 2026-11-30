@@ -10,7 +10,7 @@ import numpy as np
 from astropy.timeseries import BoxLeastSquares
 
 from script import config
-from script.bls.preprocessing.common import preprocess_flux
+from script.dataset.preprocessing import preprocess_flux
 
 
 # Les durées doivent toutes être strictement inférieures à la période minimale
@@ -24,6 +24,8 @@ SEARCH_BANDS = (
 
 @dataclass(frozen=True)
 class OfficialBLSResult:
+    """Transit trouvé par Astropy et indicateurs calculés pour évaluer le signal."""
+
     period_days: float
     duration_days: float
     transit_epoch_days: float
@@ -43,6 +45,7 @@ class OfficialBLSResult:
 
 
 def _frequency_grid(minimum: float, maximum: float, count: int) -> np.ndarray:
+    """Échantillonne régulièrement la fréquence (1/période), puis revient aux jours."""
     frequencies = np.linspace(1.0 / maximum, 1.0 / minimum, count)
     return np.sort(1.0 / frequencies)
 
@@ -52,12 +55,14 @@ def official_box_least_squares(
     flux: Iterable[float],
     *,
     n_periods: int = config.OFFICIAL_BLS_PERIODS,
+    prepared: bool = False,
 ) -> OfficialBLSResult:
-    """Recherche le meilleur transit avec ``astropy.timeseries.BoxLeastSquares``."""
+    """Recherche le meilleur transit ; ne nettoie que le flux fourni brut."""
     raw_times = np.asarray(list(times_days), dtype=float)
     raw_flux = np.asarray(list(flux), dtype=float)
     if raw_times.shape != raw_flux.shape:
         raise ValueError("times_days et flux doivent avoir la meme longueur")
+    # Temps et flux sont filtrés ensemble : ils décrivent toujours la même mesure.
     finite = np.isfinite(raw_times) & np.isfinite(raw_flux)
     if np.count_nonzero(finite) < 10:
         raise ValueError("La courbe doit contenir au moins 10 mesures finies")
@@ -65,15 +70,10 @@ def official_box_least_squares(
     times = raw_times[finite][order]
     values = raw_flux[finite][order]
     times = times - times[0]
-    cleaned, _ = preprocess_flux(
-        values,
-        cadence_days=config.CADENCE_DAYS,
-        detrend_window_days=config.DETREND_WINDOW_DAYS,
-        sigma_clip=config.SIGMA_CLIP,
-    )
-    cleaned_array = np.asarray(cleaned)
+    cleaned_array = values if prepared else np.asarray(preprocess_flux(values)[0])
     model = BoxLeastSquares(times, cleaned_array)
 
+    # Chaque bande reçoit une part des essais proportionnelle à sa largeur en fréquence.
     total_frequency_width = sum(
         1.0 / minimum - 1.0 / maximum
         for minimum, maximum, _ in SEARCH_BANDS
@@ -83,6 +83,7 @@ def official_box_least_squares(
         width = 1.0 / minimum - 1.0 / maximum
         count = max(2, math.ceil(n_periods * width / total_frequency_width))
         period_grid = _frequency_grid(minimum, maximum, count)
+        # Astropy mesure la force du creux par rapport au bruit (SNR).
         result = model.power(
             period_grid,
             np.asarray(durations),
@@ -105,6 +106,7 @@ def official_box_least_squares(
             best = candidate
     if best is None:
         raise ValueError("Astropy BLS n'a retourne aucun modele")
+    # Les vérifications portent uniquement sur la meilleure boîte trouvée.
     stats = model.compute_stats(
         best.period_days, best.duration_days, best.transit_epoch_days
     )
@@ -119,6 +121,7 @@ def official_box_least_squares(
     duration_fraction = best.duration_days / best.period_days
     return replace(
         best,
+        # Un écart négatif favorise la boîte face à une oscillation ; on privilégie les creux courts.
         vetted_score=math.sqrt(
             max(0.0, -harmonic_delta) / max(duration_fraction, 1e-12)
         ),

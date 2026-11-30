@@ -9,8 +9,13 @@ from pathlib import Path
 
 
 def calibrate(results: list[dict], beta: float = 1.0) -> dict:
+    """Balaye les seuils possibles et renvoie le meilleur compromis précision-rappel.
+
+    beta vaut 1 si les deux comptent autant ; au-delà, le rappel compte davantage.
+    """
     if beta <= 0:
         raise ValueError("beta doit etre strictement positif")
+    # En baissant le seuil, de nouvelles étoiles deviennent positives sans recompter les précédentes.
     ranked = sorted(results, key=lambda item: float(item["score"]), reverse=True)
     positives = sum(int(item["label"]) == 2 for item in ranked)
     negatives = len(ranked) - positives
@@ -25,6 +30,7 @@ def calibrate(results: list[dict], beta: float = 1.0) -> dict:
     index = 0
     while index < len(ranked):
         threshold = float(ranked[index]["score"])
+        # Toutes les étoiles de même score doivent changer de décision ensemble.
         while index < len(ranked) and float(ranked[index]["score"]) == threshold:
             if int(ranked[index]["label"]) == 2:
                 true_positive += 1
@@ -52,6 +58,7 @@ def calibrate(results: list[dict], beta: float = 1.0) -> dict:
             "false_negative": false_negative,
             "true_negative": true_negative,
         }
+        # À F-beta égal, préférer la meilleure précision, puis le seuil le plus strict.
         if best is None or (
             candidate["f_beta"], candidate["precision"], candidate["threshold"]
         ) > (best["f_beta"], best["precision"], best["threshold"]):
@@ -69,6 +76,7 @@ def calibrate(results: list[dict], beta: float = 1.0) -> dict:
 
 
 def main() -> int:
+    """Ouvre le fichier des scores et affiche ou enregistre le bilan de calibration."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("input", type=Path)
     parser.add_argument("--beta", type=float, default=1.0)

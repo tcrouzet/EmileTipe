@@ -4,7 +4,6 @@
 from __future__ import annotations
 
 import argparse
-import csv
 import json
 import os
 import time
@@ -16,22 +15,26 @@ from pathlib import Path
 from script import config
 from script.bls.astropy.official import official_box_least_squares
 from script.bls.mybls.classic import box_least_squares
-from script.bls.preprocessing.data import read_kepler_fits_system
+from script.dataset.common import BENCHMARK_DIR, read_csv
+from script.dataset.read_curves import read_prepared_curve
+from script.metrics import matrix_from_decisions
 
 
 def _analyse(task: tuple[str, int, str, str, int, str, str, float | None]) -> dict:
+    """Analyse une étoile avec le BLS choisi et conserve ses paramètres connus pour la comparaison."""
     dataset_dir_raw, kepid, label, periods_raw, periods, names, engine, threshold = task
     started = time.perf_counter()
-    times, flux = read_kepler_fits_system(Path(dataset_dir_raw), kepid)
+    times, flux = read_prepared_curve(Path(dataset_dir_raw), kepid)
+    # Les paramètres du catalogue ne sont jamais fournis au moteur de recherche.
     if engine == "official":
-        result = official_box_least_squares(times, flux, n_periods=periods)
+        result = official_box_least_squares(times, flux, n_periods=periods, prepared=True)
         score = result.vetted_score
     else:
-        result = box_least_squares(flux, times_days=times, n_periods=periods)
+        result = box_least_squares(flux, times_days=times, n_periods=periods, prepared=True)
         score = result.sde
     return {
         "kepid": kepid,
-        "label": 2 if label == "CONFIRMED" else 1,
+        "label": config.POSITIVE_LABEL if label == "CONFIRMED" else config.NEGATIVE_LABEL,
         "catalog_label": label,
         "confirmed_planet_names": names,
         "known_periods_days": periods_raw,
@@ -48,29 +51,18 @@ def select_rows(
     positive_limit: int | None,
     negative_limit: int | None,
 ) -> list[dict[str, str]]:
-    with (dataset_dir / "manifest.csv").open(newline="", encoding="utf-8") as stream:
-        rows = [row for row in csv.DictReader(stream) if row["split"] == split]
+    """Choisit les lignes d'une partition, avec un éventuel plafond par classe."""
+    rows = [row for row in read_csv(dataset_dir / "manifest.csv") if row["split"] == split]
     positives = [row for row in rows if row["label"] == "CONFIRMED"]
     controls = [row for row in rows if row["label"] == "CONTROL"]
-    afp = [row for row in rows if row["label"] == "AFP"]
-    ntp = [row for row in rows if row["label"] == "NTP"]
-    if positive_limit is not None:
-        positives = positives[:positive_limit]
-    if controls:
-        negatives = controls[:negative_limit] if negative_limit is not None else controls
-    elif negative_limit is not None:
-        total_negatives = len(afp) + len(ntp)
-        afp_limit = round(negative_limit * len(afp) / total_negatives)
-        negatives = afp[:afp_limit] + ntp[: negative_limit - afp_limit]
-    else:
-        negatives = afp + ntp
-    return positives + negatives
+    return positives[:positive_limit] + controls[:negative_limit]
 
 
 def main() -> int:
+    """Lit le manifeste, répartit le travail par étoile et écrit le bilan JSON."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
-        "--dataset-dir", type=Path, default=config.DATA_DIR / "kepler_3000"
+        "--dataset-dir", type=Path, default=BENCHMARK_DIR
     )
     parser.add_argument("--split", choices=("train", "validation", "test"), default="validation")
     parser.add_argument("--positive-limit", type=int)
@@ -110,12 +102,12 @@ def main() -> int:
             results.append(future.result())
             if completed == 1 or completed % 10 == 0 or completed == len(tasks):
                 print(f"{completed}/{len(tasks)} systemes", flush=True)
+    # Les calculs finissent dans un ordre variable ; le résultat, lui, reste trié par étoile.
     results.sort(key=lambda item: item["kepid"])
 
-    tp = sum(item["label"] == 2 and item["detected"] for item in results)
-    fp = sum(item["label"] == 1 and item["detected"] for item in results)
-    fn = sum(item["label"] == 2 and not item["detected"] for item in results)
-    tn = sum(item["label"] == 1 and not item["detected"] for item in results)
+    matrix = matrix_from_decisions(
+        (item["label"] == config.POSITIVE_LABEL, item["detected"]) for item in results
+    )
     payload = {
         "metadata": {
             "dataset": args.dataset_dir.name,
@@ -127,7 +119,7 @@ def main() -> int:
             "threshold": args.threshold,
             "elapsed_seconds": time.perf_counter() - started,
         },
-        "metrics": {"true_positive": tp, "false_positive": fp, "false_negative": fn, "true_negative": tn},
+        "metrics": asdict(matrix),
         "results": results,
     }
     args.output.parent.mkdir(parents=True, exist_ok=True)

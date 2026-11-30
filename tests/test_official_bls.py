@@ -1,7 +1,9 @@
 import random
 import unittest
+from unittest.mock import patch
 
 from script.bls.astropy.official import official_box_least_squares
+from script.dataset.preprocessing import preprocess_flux
 
 
 class OfficialBLSTest(unittest.TestCase):
@@ -18,6 +20,9 @@ class OfficialBLSTest(unittest.TestCase):
         result = official_box_least_squares(times, flux, n_periods=3_000)
         self.assertLess(abs(result.period_days - 2.0), 0.02)
         self.assertGreater(result.depth_snr, 7.0)
+        prepared, _ = preprocess_flux(flux)
+        with patch("script.bls.astropy.official.preprocess_flux", side_effect=AssertionError("Flux déjà préparé")):
+            self.assertEqual(result, official_box_least_squares(times, prepared, n_periods=3_000, prepared=True))
 
 
 if __name__ == "__main__":

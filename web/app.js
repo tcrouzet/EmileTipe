@@ -150,7 +150,7 @@ async function load() {
   } catch (error) {
     $("status-dot").classList.add("error");
     $("dataset-name").textContent = "results.json indisponible";
-    document.querySelector("main").insertAdjacentHTML("beforeend", `<p class="error-message">Impossible de charger les résultats. Lancez d'abord <code>python3 -m script.evaluate</code>, puis servez le dossier avec <code>python3 web/server.py</code>.</p>`);
+    document.querySelector("main").insertAdjacentHTML("beforeend", `<p class="error-message">Impossible de charger les résultats. Calculez les scores BLS puis générez le site avec <code>./webgen.sh</code>.</p>`);
   }
 }
 

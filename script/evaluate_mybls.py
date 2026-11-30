@@ -12,20 +12,20 @@ from pathlib import Path
 
 from script import config
 from script.bls.mybls.search import box_least_squares, constant_error, period_grid
-from script.bls.preprocessing.common import preprocess_flux
-from script.bls.preprocessing.data import read_kepler_fits_system
+from script.dataset.common import BENCHMARK_DIR
+from script.dataset.read_curves import read_prepared_curve
 from script.evaluate_fits import select_rows
 
 
 def main() -> int:
+    """Mesure la qualité de la meilleure boîte pour chaque étoile de l'échantillon."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--split", choices=("train", "validation"), required=True)
     parser.add_argument("--threshold", type=float)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    source_results = select_rows(
-        config.DATA_DIR / "kepler_3000", args.split, 5, 45
-    )
+    # Même échantillon à chaque lancement : 5 étoiles confirmées et 45 témoins.
+    source_results = select_rows(BENCHMARK_DIR, args.split, 5, 45)
     periods = period_grid(config.MIN_PERIOD_DAYS, config.MAX_PERIOD_DAYS, 300)
     results = []
     started = time.perf_counter()
@@ -33,13 +33,7 @@ def main() -> int:
     for index, source_row in enumerate(source_results, 1):
         row_started = time.perf_counter()
         kepid = int(source_row["kepid"])
-        times, flux = read_kepler_fits_system(config.DATA_DIR / "kepler_3000", kepid)
-        prepared_flux, _ = preprocess_flux(
-            flux,
-            cadence_days=config.CADENCE_DAYS,
-            detrend_window_days=config.DETREND_WINDOW_DAYS,
-            sigma_clip=config.SIGMA_CLIP,
-        )
+        times, prepared_flux = read_prepared_curve(BENCHMARK_DIR, kepid)
         result = box_least_squares(
             times,
             prepared_flux,
@@ -47,10 +41,11 @@ def main() -> int:
             durations=(0.08, 0.20, 0.50),
             phase_steps=100,
         )
+        # Le score est la part de l'erreur du modèle constant que la boîte explique.
         score = result.power / max(constant_error(prepared_flux), 1e-30)
         results.append({
             "kepid": kepid,
-            "label": 2 if source_row["label"] == "CONFIRMED" else 1,
+            "label": config.POSITIVE_LABEL if source_row["label"] == "CONFIRMED" else config.NEGATIVE_LABEL,
             "score": score,
             "elapsed_seconds": time.perf_counter() - row_started,
             "detected": args.threshold is not None and score >= args.threshold,

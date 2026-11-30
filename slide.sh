@@ -1,4 +1,5 @@
 #!/bin/sh
+# Génère les trois formats de la présentation à partir des mêmes slides Markdown.
 set -eu
 
 PROJECT_DIR=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd)

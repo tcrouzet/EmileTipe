@@ -12,4 +12,5 @@ def fold_times(times: Iterable[float], period: float) -> list[float]:
     """
     if period <= 0:
         raise ValueError("La période doit être positive")
+    # Le reste de la division donne la position dans le cycle ; diviser par P la ramène entre 0 et 1.
     return [(float(time) % period) / period for time in times]

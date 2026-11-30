@@ -1,8 +1,10 @@
 import math
 import random
 import unittest
+from unittest.mock import patch
 
 from script.bls.mybls.classic import box_least_squares, frequency_periods
+from script.dataset.preprocessing import preprocess_flux
 
 
 class BLSTest(unittest.TestCase):
@@ -44,8 +46,7 @@ class BLSTest(unittest.TestCase):
         times = [time for time in times if not 7.0 < time < 9.0]
         flux = [1.0 - (0.02 if time % period < 0.16 else 0.0) for time in times]
 
-        result = box_least_squares(
-            flux,
+        settings = dict(
             times_days=times,
             cadence_days=cadence,
             min_period_days=1.5,
@@ -54,7 +55,11 @@ class BLSTest(unittest.TestCase):
             durations_days=(0.16,),
             phase_bins=200,
         )
+        result = box_least_squares(flux, **settings)
         self.assertLess(abs(result.period_days - period), 0.02)
+        prepared, _ = preprocess_flux(flux, cadence_days=cadence)
+        with patch("script.bls.mybls.classic.clean_flux", side_effect=AssertionError("Flux déjà préparé")):
+            self.assertEqual(result, box_least_squares(prepared, prepared=True, **settings))
 
 
 if __name__ == "__main__":

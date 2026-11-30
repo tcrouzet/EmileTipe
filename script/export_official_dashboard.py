@@ -6,11 +6,16 @@ from __future__ import annotations
 import argparse
 import json
 import math
-import re
 from datetime import datetime, timezone
 from pathlib import Path
 
 from script import config
+
+
+OFFICIAL_INPUTS = [config.DATA_DIR / f"bls-official-{split}.json" for split in ("train", "validation", "test")]
+CROSS_VALIDATION_INPUT = config.DATA_DIR / "bls-official-cross-validation.json"
+MYBLS_INPUT = config.DATA_DIR / "bls-mybls-validation-sample.json"
+RESULT_INPUTS = [*OFFICIAL_INPUTS, CROSS_VALIDATION_INPUT, MYBLS_INPUT]
 
 
 def json_safe(value):
@@ -22,17 +27,6 @@ def json_safe(value):
     if isinstance(value, list):
         return [json_safe(item) for item in value]
     return value
-
-
-def version_javascript(index_path: Path, version: int) -> None:
-    """Ajoute la version du build aux scripts pour contourner le cache navigateur."""
-    html = index_path.read_text(encoding="utf-8")
-    html = re.sub(
-        r'([a-z-]+\.js)(?:\?v=[^"\s]*)?',
-        lambda match: f"{match.group(1)}?v={version}",
-        html,
-    )
-    index_path.write_text(html, encoding="utf-8")
 
 
 def compare_decisions(project_results, official_results, positive_label):
@@ -86,16 +80,12 @@ def main() -> int:
         "--inputs",
         type=Path,
         nargs="+",
-        default=[
-            config.DATA_DIR / "bls-official-train.json",
-            config.DATA_DIR / "bls-official-validation.json",
-            config.DATA_DIR / "bls-official-test.json",
-        ],
+        default=OFFICIAL_INPUTS,
     )
     parser.add_argument(
         "--cross-validation",
         type=Path,
-        default=config.DATA_DIR / "bls-official-cross-validation.json",
+        default=CROSS_VALIDATION_INPUT,
     )
     parser.add_argument(
         "--output", type=Path, default=config.PROJECT_ROOT / "web" / "results.json"
@@ -114,12 +104,8 @@ def main() -> int:
             results.append(row)
     results.sort(key=lambda row: int(row["kepid"]))
     cv = json.loads(args.cross_validation.read_text(encoding="utf-8"))
-    project_sample = json.loads(
-        (config.DATA_DIR / "bls-mybls-validation-sample.json").read_text(encoding="utf-8")
-    )
-    official_sample = json.loads(
-        (config.DATA_DIR / "bls-official-validation.json").read_text(encoding="utf-8")
-    )
+    project_sample = json.loads(MYBLS_INPUT.read_text(encoding="utf-8"))
+    official_sample = json.loads(OFFICIAL_INPUTS[1].read_text(encoding="utf-8"))
     for row in official_sample["results"]:
         row["detected"] = row["score"] >= config.OFFICIAL_BLS_VETTED_THRESHOLD
     comparison = compare_decisions(
@@ -156,18 +142,6 @@ def main() -> int:
             allow_nan=False,
         ),
         encoding="utf-8",
-    )
-    version_javascript(
-        config.PROJECT_ROOT / "web" / "dashboard.html",
-        int(generated_at.timestamp()),
-    )
-    version_javascript(
-        config.PROJECT_ROOT / "web" / "index.html",
-        int(generated_at.timestamp()),
-    )
-    version_javascript(
-        config.PROJECT_ROOT / "web" / "example.html",
-        int(generated_at.timestamp()),
     )
     print(f"{len(results)} resultats ecrits dans {args.output}")
     return 0

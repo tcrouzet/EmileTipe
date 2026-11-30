@@ -8,10 +8,11 @@ import math
 from pathlib import Path
 
 from script import config
-from script.bls.preprocessing.data import read_kepler_fits_system
+from script.dataset.read_curves import read_kepler_fits_system
 
 
 KEPID = 11_348_997
+EXAMPLE_QUARTERS = (4, 5, 6)
 OUTPUT = config.PROJECT_ROOT / "web" / "kepler-1089-b.csv"
 EPOCH_BKJD = 132.15985
 PERIOD_DAYS = 5.132486123
@@ -60,7 +61,7 @@ def write_csv(rows: list[tuple], output: Path) -> None:
 
 def main() -> int:
     dataset_dir = config.DATA_DIR / "kepler_3000"
-    times, relative_flux = read_kepler_fits_system(dataset_dir, KEPID)
+    times, relative_flux = read_kepler_fits_system(dataset_dir, KEPID, quarters=EXAMPLE_QUARTERS)
     source_flux = source_flux_by_time(dataset_dir, KEPID)
     rows = transit_rows(
         times,

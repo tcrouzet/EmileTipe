@@ -1,23 +1,11 @@
 import json
 import math
-import tempfile
 import unittest
-from pathlib import Path
 
-from script.export_official_dashboard import compare_decisions, json_safe, version_javascript
+from script.export_official_dashboard import compare_decisions, json_safe
 
 
 class ExportOfficialDashboardTest(unittest.TestCase):
-    def test_versions_javascript_with_build_timestamp(self):
-        with tempfile.TemporaryDirectory() as directory:
-            index = Path(directory) / "index.html"
-            index.write_text('<script src="app.js?v=old"></script>', encoding="utf-8")
-            version_javascript(index, 123456)
-            self.assertEqual(
-                index.read_text(encoding="utf-8"),
-                '<script src="app.js?v=123456"></script>',
-            )
-
     def test_replaces_non_finite_numbers_with_json_null(self):
         payload = {"rows": [{"finite": 2.5, "infinite": math.inf, "missing": math.nan}]}
         encoded = json.dumps(json_safe(payload), allow_nan=False)

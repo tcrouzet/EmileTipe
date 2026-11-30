@@ -7,16 +7,19 @@ import argparse
 import hashlib
 import json
 import math
+from dataclasses import asdict
 from pathlib import Path
 from typing import Callable
 
 from script import config
 from script.calibrate_official_bls import calibrate
+from script.metrics import matrix_from_decisions
 
 
 ScoreFunction = Callable[[dict], float]
 
 
+# Les quatre règles diffèrent par le critère utilisé et par la préférence pour un transit court.
 SCORES: dict[str, ScoreFunction] = {
     "depth_snr": lambda row: float(row["depth_snr"]),
     "box_vs_harmonic": lambda row: math.sqrt(
@@ -32,14 +35,17 @@ SCORES: dict[str, ScoreFunction] = {
 
 
 def fold_for(row: dict, folds: int, ranks: dict[int, int]) -> int:
+    """Répartit les étoiles à tour de rôle dans les plis à partir de leur rang."""
     return ranks[int(row["kepid"])] % folds
 
 
 def stratified_ranks(rows: list[dict]) -> dict[int, int]:
+    """Mélange séparément les deux classes pour préserver leur proportion par pli."""
     ranks: dict[int, int] = {}
     for label in (1, 2):
         group = sorted(
             (row for row in rows if int(row["label"]) == label),
+            # L'empreinte fixe un ordre mêlé sans dépendre de l'ordre des fichiers lus.
             key=lambda row: hashlib.sha256(
                 f"727:bls-cv:{label}:{row['kepid']}".encode()
             ).hexdigest(),
@@ -49,22 +55,26 @@ def stratified_ranks(rows: list[dict]) -> dict[int, int]:
 
 
 def transformed(rows: list[dict], score_function: ScoreFunction) -> list[dict]:
+    """Construit les paires classe réelle et score dont la calibration a besoin."""
     return [
         {"label": int(row["label"]), "score": score_function(row)} for row in rows
     ]
 
 
 def cross_validate(rows: list[dict], folds: int = 6) -> dict:
+    """Choisit le score et le seuil sur certains plis, puis les évalue sur le pli réservé."""
     if folds < 2:
         raise ValueError("Il faut au moins deux folds")
     ranks = stratified_ranks(rows)
     predictions: list[dict] = []
     fold_reports: list[dict] = []
     for fold in range(folds):
+        # Le pli réservé ne sert ni à choisir le score ni à régler son seuil.
         development = [
             row for row in rows if fold_for(row, folds, ranks) != fold
         ]
         held_out = [row for row in rows if fold_for(row, folds, ranks) == fold]
+        # Le meilleur score est celui qui obtient le meilleur résultat après calibration.
         candidates = []
         for name, score_function in SCORES.items():
             calibration = calibrate(transformed(development, score_function))
@@ -99,25 +109,19 @@ def cross_validate(rows: list[dict], folds: int = 6) -> dict:
             }
         )
 
-    tp = sum(row["label"] == 2 and row["detected"] for row in predictions)
-    fp = sum(row["label"] == 1 and row["detected"] for row in predictions)
-    fn = sum(row["label"] == 2 and not row["detected"] for row in predictions)
-    tn = sum(row["label"] == 1 and not row["detected"] for row in predictions)
-    precision = tp / (tp + fp) if tp + fp else 0.0
-    recall = tp / (tp + fn) if tp + fn else 0.0
-    f1 = 2 * precision * recall / (precision + recall) if precision + recall else 0.0
+    # Chaque étoile ne contribue qu'une fois, à partir de son évaluation hors calibration.
+    matrix = matrix_from_decisions(
+        (row["label"] == config.POSITIVE_LABEL, row["detected"]) for row in predictions
+    )
     return {
         "method": "astropy.timeseries.BoxLeastSquares + nested vetting selection",
         "folds": folds,
         "systems": len(predictions),
         "metrics": {
-            "true_positive": tp,
-            "false_positive": fp,
-            "false_negative": fn,
-            "true_negative": tn,
-            "precision": precision,
-            "recall": recall,
-            "f1": f1,
+            **asdict(matrix),
+            "precision": matrix.precision,
+            "recall": matrix.recall,
+            "f1": matrix.f1,
         },
         "fold_reports": fold_reports,
         "predictions": sorted(predictions, key=lambda row: row["kepid"]),
@@ -125,6 +129,7 @@ def cross_validate(rows: list[dict], folds: int = 6) -> dict:
 
 
 def main() -> int:
+    """Assemble les résultats BLS des différentes partitions et enregistre le rapport."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument(
         "inputs",

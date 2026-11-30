@@ -1,25 +1,22 @@
 # EmileTipe — détecter des exoplanètes dans les données de Kepler
 
-## Question étudiée
+Le but du projet est de comparer deux méthodes de détection :
 
-Le but du projet est de comparer deux méthodes sur **exactement les mêmes observations** :
+1. le Box Least Squares (BLS), méthode classique conçue spécialement pour rechercher des transits planétaires ;
+2. un réseau de neurones.
 
-1. le **Box Least Squares** (BLS), méthode classique conçue spécialement pour rechercher des transits planétaires ;
-2. un **réseau de neurones**.
+> Sur un ensemble réaliste contenant très peu de systèmes planétaires, environ 1 %, un réseau de neurones retrouve-t-il davantage de planètes que le BLS sans produire trop de fausses alertes ?
 
-La question n'est pas simplement « quelle méthode donne le plus grand pourcentage ? ». Elle est plus précise :
+> Un réseau de neuronnes est-il plus optimisé énergétiquement et en temps de calcul ?
 
-> Sur un ensemble réaliste contenant très peu de systèmes planétaires, un réseau de neurones retrouve-t-il davantage de planètes que le BLS sans produire trop de fausses alertes ?
+Les deux méthodes seront testées sur un dataset de 3 000 systèmes.
 
-> Un réseau de neuronnes est-il plus optimisé énergétiquement en temps de calcul ?
+Le [site web](https://tcrouzet.github.io/EmileTipe/) permet d'examiner les résultats.
 
-Les deux méthodes seront testées sur un dataset de 3 000 systèmes Kepler.
-
-Le [tableau de bord public](https://tcrouzet.github.io/EmileTipe/) permet d'examiner les résultats système par système.
 
 ## Vue d'ensemble
 
-Avant d'entrer dans les détails, voici toute la chaîne de traitement :
+Avant d'entrer dans les détails, voici la chaîne de traitement :
 
 ```text
 Lumière d'une étoile
@@ -36,37 +33,27 @@ Fichiers FITS
 Nettoyage et normalisation                     │
         │                                      │
         ▼                                      │
-Deux vecteurs : temps tᵢ et flux yᵢ            │
+Recherche d'une baisse périodique du flux      │
         │                                      │
         ▼                                      │
-Recherche d'une baisse périodique              │
-        │                                      │
-        ▼                                      │
-Score puis décision « détecté / non détecté »  │
+Score puis décision détecté/non détecté        │
         │                                      │
         └──────── comparaison au label ◄───────┘
 ```
-
-Il faut retenir une séparation essentielle :
-
-- les méthodes reçoivent les **mesures de temps et de flux** ;
-- le label issu des catalogues n'est utilisé qu'après le calcul, pour vérifier si la réponse est juste.
-
----
 
 ## 1. Que mesure le télescope Kepler ?
 
 ### 1.1 Une étoile devient une série de nombres
 
-Du 7 mars 2009 (date de son lancement) au 30 octobre 2018, Kepler a observé continuellement plus de 150 000 étoiles. Pour chaque étoile, le télescope mesure la lumière reçue à intervalles réguliers.
+Du 7 mars 2009 (date de son lancement) au 30 octobre 2018, Kepler a observé continuellement 200 038 étoiles et a trouvé au moins une plantète autour de 1 968, soit dans 0,98 % des cas. 
 
-Une observation élémentaire peut être représentée par un couple :
+Pour chaque étoile, le télescope mesure la lumière reçue à intervalles réguliers. Une observation élémentaire peut être représentée par un couple :
 
 ```text
 (date de la mesure, flux lumineux mesuré)
 ```
 
-En répétant la mesure, on obtient une **série temporelle** :
+En répétant la mesure, on obtient une série temporelle :
 
 ```text
 (t₁, F₁), (t₂, F₂), …, (tₙ, Fₙ)
@@ -78,40 +65,26 @@ où :
 - `Fᵢ` est le flux reçu à cette date ;
 - `n` est le nombre de mesures disponibles.
 
-La grandeur intéressante n'est donc pas le flux à une date isolée, mais son évolution au cours du temps. La représentation graphique de `F` en fonction de `t` est appelée **courbe de lumière**.
-
 [Voir l'exemple](https://tcrouzet.github.io/EmileTipe/example.html)
 
-### 1.2 Pourquoi un transit fait-il baisser le flux ?
 
-Une planète n'émet presque pas de lumière visible par rapport à son étoile. Mais si son orbite est correctement orientée, elle peut passer devant l'étoile vue depuis le télescope. Elle masque alors une partie de la surface lumineuse : c'est un **transit**.
+### 1.2 Les transits
+
+Une planète n'émet presque pas de lumière visible par rapport à son étoile. Mais si son orbite est correctement orientée, elle peut passer devant l'étoile vue depuis le télescope. Elle masque alors une partie de la surface lumineuse : c'est un transit.
 
 On note :
 
 - `F₀` le flux habituel hors transit ;
 - `Fₜ` le flux mesuré pendant le transit ;
-- `Rₚ` le rayon de la planète ;
-- `R★` le rayon de l'étoile.
 
-La profondeur relative du transit est :
+La profondeur d’un transit mesure la baisse relative de luminosité :
 
 ```text
-δ = (F₀ - Fₜ) / F₀
+profondeur = (F₀ - Fₜ) / F₀
 ```
 
-Dans un modèle géométrique simple, le rapport de surface masquée donne :
+Plus cette baisse est faible, plus elle est difficile à distinguer du bruit.
 
-```text
-δ ≈ (Rₚ / R★)²
-```
-
-Exemple : si le rayon de la planète vaut 10 % du rayon de l'étoile, alors :
-
-```text
-δ ≈ 0,1² = 0,01 = 1 %
-```
-
-Le flux baisse donc d'environ 1 %. Pour une petite planète, la baisse peut être bien plus faible et devenir comparable au bruit de mesure ou à la variabilité naturelle de l'étoile.
 
 ### 1.3 Les trois informations caractéristiques d'un transit
 
@@ -129,11 +102,9 @@ Les centres des transits doivent se trouver approximativement aux dates :
 t₀, t₀ + P, t₀ + 2P, …, t₀ + kP
 ```
 
-La profondeur informe sur le rapport des rayons. La période informe sur l'orbite. La répétition est fondamentale : une baisse isolée peut être un défaut instrumental, tandis qu'une baisse de forme semblable revenant régulièrement est plus compatible avec une orbite.
+### 1.4 Certaines planètes ne produisent pas un signal visible
 
-### 1.4 Pourquoi toute planète ne produit-elle pas un signal visible ?
-
-Même une planète réelle peut être absente de la courbe ou impossible à détecter :
+Une planète peut être absente de la courbe ou impossible à détecter :
 
 - son orbite ne passe pas devant l'étoile depuis notre ligne de visée ;
 - son transit est trop peu profond par rapport au bruit ;
@@ -142,462 +113,124 @@ Même une planète réelle peut être absente de la courbe ou impossible à dét
 - l'étoile possède elle-même des variations de luminosité ;
 - le prétraitement peut atténuer le signal.
 
-Ainsi, « planète confirmée » ne signifie pas automatiquement « transit facile à retrouver dans les trois segments utilisés ici ».
 
----
+## 2. Construire les datasets depuis les données NASA
 
-## 2. À quoi ressemble un fichier Kepler ?
+Le même code construit deux datasets séparés :
 
-### 2.1 Quarters et cadence
+- `kepler_3000`, utilisé uniquement pour comparer les méthodes sur 3 000 étoiles ;
+- `kepler_training`, utilisé pour entraîner et valider le réseau de neurones sur 3 000 autres étoiles.
 
-La mission est découpée en **quarters**, c'est-à-dire en périodes d'observation d'environ trois mois. Kepler devait pivoter régulièrement, ce qui changeait la position des étoiles sur le détecteur. Les données sont donc fournies séparément pour chaque quarter.
-
-Le projet utilise les fichiers de **cadence longue** dont le nom se termine par `*_llc.fits`. Une mesure est intégrée environ toutes les 29,4 minutes :
-
-```text
-29,4 min ≈ 0,0204 jour
+```bash
+./download_3000.sh
+./downlaod_training.sh
 ```
 
-Un quarter de 90 jours contient théoriquement environ :
+### 2.1 Quelles données sont téléchargées ?
+
+[`script/dataset/build_manifest.py`](script/dataset/build_manifest.py) envoie trois requêtes HTTP à la NASA Exoplanet Archive, à l'adresse `https://exoplanetarchive.ipac.caltech.edu/TAP/sync`. Chaque requête donne le nom de la table, les colonnes demandées et le format de réponse (`format=csv`). Les tables viennent de la version DR25 des catalogues Kepler. La colonne `kepid` est l'identifiant de l'étoile et permet de rapprocher les listes.
+
+1. Planètes confirmées : table `q1_q17_dr25_koi`, uniquement les lignes marquées `CONFIRMED` par le catalogue. Le CSV contient six colonnes : `kepid` (étoile), `kepoi_name` (identifiant du signal étudié), `kepler_name` (nom de la planète), `koi_period` (temps entre deux transits, en jours), `koi_time0bk` (date d'un transit de référence, en jours selon l'origine de temps de Kepler) et `koi_duration` (durée du transit, en heures). Le serveur ne filtre pas les périodes à 30 jours : le script s'en charge ensuite.
+2. Signaux repérés par Kepler : un TCE (*Threshold Crossing Event*) est une suite de baisses de luminosité à intervalles réguliers qui dépasse le seuil de détection automatique. Ce signal ne suffit pas à confirmer une planète. Dans la table `q1_q17_dr25_tce`, le script télécharge seulement les identifiants `kepid` de ces étoiles signalées pour les écarter du groupe témoin.
+3. Catalogue stellaire de Kepler : la table `q1_q17_dr25_ks` de la NASA Exoplanet Archive répertorie les étoiles observées par la mission. Le script en télécharge un extrait CSV avec deux colonnes : `kepid` (identifiant de l'étoile) et `st_quarters` (périodes où elle a été observée).
+
+Un quarter est un bloc d'observation de Kepler. Le catalogue indique quels blocs existent pour chaque étoile ; leur durée se lit dans les dates du fichier FITS. Les quarter Q2 à Q16 sont d'enviton 3 mois. Q1 et Q17 sont plus courts : ils ont duré environ un mois chacun. [Manuel Kepler](https://archive.stsci.edu/kepler/manuals/Data_Characteristics.pdf)
+
+
+### 2.2 Comment le projet construit les jeux de données
+
+1. Étoiles avec une planète confirmée (`CONFIRMED`). Le script retient les étoiles qui hébergent au moins une planète confirmée dont la période ne dépasse pas 30 jours. Il conserve les paramètres connus du transit pour vérifier ensuite si la méthode a retrouvé le bon signal.
+2. Étoiles témoins (`CONTROL`). Dans le catalogue stellaire, le script garde les étoiles sans signal détecté par Kepler et sans planète confirmée.
+
+`CONTROL` signifie ici « pas de signal catalogué », pas « aucune planète ». Ce test ne mesure pas la capacité des méthodes à rejeter les faux positifs déjà catalogués, puisqu'ils sont écartés des témoins.
+
+Dans les deux groupes, on ne retient que les étoiles qui ont des courbes pour trois périodes d'observation consécutives (quarters). On préfère Q4–Q6, sinon on choisit le bloc consécutif le plus proche.
+
+MAST (*Mikulski Archive for Space Telescopes*) est l'archive qui conserve et fournit les fichiers de Kepler. Le catalogue stellaire indique les périodes observées ; on écarte aussi les fichiers que [MAST signale comme absents](https://archive.stsci.edu/kepler/missing_lc.html).
+
+Le profil de comparaison contient 30 étoiles `CONFIRMED` et 2 970 étoiles `CONTROL` (on se place dans la situation réelle de 1% de systèmes planétaires détectés). Le profil d'entraînement contient 1 500 étoiles de chaque classe, réparties entre entraînement et validation. Il exclut les 3 000 identifiants du profil de comparaison afin que le réseau ne s'entraîne jamais sur les étoiles qui serviront à l'évaluer.
+
+Le script écrit un seul fichier : `manifest.csv`, la liste des étoiles sélectionnées, de leurs labels et des transits connus.
+
+Le manifeste de comparaison doit être construit en premier, car sa liste d'étoiles est exclue du manifeste d'entraînement.
+
+
+### 2.3 Télécharger les courbes de lumière
+
+Une courbe de lumière est la suite des mesures de luminosité d'une étoile au fil du temps. [`script/dataset/download_fits.py`](script/dataset/download_fits.py) lit le manifeste et télécharge chez MAST les fichiers FITS qui contiennent ces mesures de Kepler :
+
+
+Le script télécharge les trois fichiers `*_llc.fits` indiqués dans la colonne `quarters` du manifeste. Le fichier est téléchargé en entier ; le projet lit ensuite `TIME`, date de la mesure, `PDCSAP_FLUX`, flux corrigé par Kepler, et `SAP_QUALITY`, indicateur des problèmes connus pour cette mesure.
+
+Les fichiers sont rangés dans `data/<dataset>/fits/<kepid>/`. 
+
+
+### 2.4 Fichiers obtenus
+
+Chaque ligne de `manifest.csv` contient notamment l'identifiant Kepler de l'étoile, son label, sa partition, le nom des planètes confirmées ainsi que la période, la date et la durée de leurs transits. Ces informations servent à vérifier les résultats ; elles ne sont pas fournies aux méthodes de détection.
+
+Voici un extrait réel des deux dossiers, avec une étoile par jeu :
 
 ```text
-90 / 0,0204 ≈ 4 400 mesures
+data/kepler_3000/
+├── manifest.csv         étoiles et labels de comparaison
+├── fits/                courbes de lumière rangées par étoile
+│   └── 011348997/       étoile 11348997, qui héberge Kepler-1089 b
+│       ├── kplr011348997-2010078095331_llc.fits  période d'observation 4
+│       ├── kplr011348997-2010174085026_llc.fits  période d'observation 5
+│       └── kplr011348997-2010265121752_llc.fits  période d'observation 6
+└── download_status.csv  état des téléchargements
+
+data/kepler_training/
+├── manifest.csv         étoiles et labels d'entraînement
+├── fits/                courbes de lumière rangées par étoile
+│   └── 005031857/       étoile 5031857, qui héberge Kepler-1755 b
+│       ├── kplr005031857-2010078095331_llc.fits  période d'observation 4
+│       ├── kplr005031857-2010174085026_llc.fits  période d'observation 5
+│       └── kplr005031857-2010265121752_llc.fits  période d'observation 6
+└── download_status.csv  état des téléchargements
 ```
 
-Le nombre réel est inférieur à cause des interruptions, des valeurs absentes et des mesures signalées comme mauvaises.
+Le nom du sous-dossier est l'identifiant `kepid` écrit sur neuf chiffres, avec des zéros à gauche si nécessaire. Dans le nom du fichier, le code après le tiret identifie la période d'observation et `llc` indique une courbe de lumière à cadence longue.
 
-### 2.2 Le format FITS
 
-Les données sont téléchargées depuis [MAST](https://archive.stsci.edu/missions-and-data/kepler) au format FITS, format standard de l'astronomie. Un fichier de courbe Kepler contient trois blocs appelés **HDU** :
+## 3. Prétraitement d'une courbe
 
-| Bloc | Ce qu'il contient |
-|---|---|
-| `PRIMARY` | informations sur la cible : identifiant, quarter, coordonnées, magnitude… |
-| `LIGHTCURVE` | tableau contenant une ligne par mesure temporelle |
-| `APERTURE` | masque des pixels utilisés pour calculer le flux |
+Le prétraitement commence avec les fichiers FITS déjà téléchargés. Il ne construit pas le dataset et ne télécharge rien.
 
-Le tableau `LIGHTCURVE` standard possède 20 colonnes. Elles ne sont pas toutes utilisées dans ce projet.
+Kepler a déjà corrigé dans `PDCSAP_FLUX` plusieurs effets provoqués par l'instrument et le satellite. Le projet part de ce flux corrigé, pas du signal électrique totalement brut du détecteur.
 
-### 2.3 Les familles de variables disponibles
+Avant te tester les méthodes, le projet applique exactement le même traitement à toutes les étoiles du dataset :
 
-| Famille | Colonnes | Rôle |
-|---|---|---|
-| temps | `TIME`, `TIMECORR`, `CADENCENO` | dater et numéroter les mesures |
-| flux d'ouverture | `SAP_FLUX`, `SAP_FLUX_ERR` | flux extrait directement des pixels et incertitude |
-| fond lumineux | `SAP_BKG`, `SAP_BKG_ERR` | estimation du fond et incertitude |
-| flux corrigé | `PDCSAP_FLUX`, `PDCSAP_FLUX_ERR` | flux corrigé des tendances instrumentales connues |
-| qualité | `SAP_QUALITY` | indicateur binaire des problèmes détectés |
-| position | `PSF_CENTR*`, `MOM_CENTR*`, `POS_CORR*` | position de l'image de l'étoile sur le capteur |
+1. `read_kepler_fits_system` dans [`script/dataset/read_curves.py`](script/dataset/read_curves.py) ouvre les trois fichiers FITS inscrits dans le manifeste pour cette étoile ;
+2. il lit les colonnes `TIME`, `PDCSAP_FLUX` et `SAP_QUALITY` ;
+3. il retire les mesures dont `SAP_QUALITY` n'est pas nul ainsi que les temps ou flux manquants et infinis ;
+4. il normalise chaque quarter avec `flux relatif = PDCSAP_FLUX / flux médian du quarter − 1` ;
+5. il rassemble les trois quarters consécutifs, trie les mesures par date réelle et conserve les interruptions d'observation ;
+6. Faire ressortir les baisses brèves. La luminosité d'une étoile peut changer lentement sur plusieurs jours, alors qu'un transit dure souvent quelques heures. Pour chaque mesure, [`preprocess_flux`](script/dataset/preprocessing.py) prend la médiane d'environ 100 mesures voisines (environ deux jours sans interruption). Cette valeur du milieu donne le niveau de lumière habituel à cet endroit de la courbe. En soustrayant ce niveau, on atténue la variation lente pour mieux voir les creux brefs.
+7. Savoir si un creux ressort du bruit. Une petite baisse se remarque sur une courbe calme ; sur une courbe qui fluctue beaucoup, elle peut passer inaperçue. Le script place la valeur centrale à zéro et divise chaque écart par le bruit estimé, c'est-à-dire la taille habituelle des fluctuations. Une baisse de `−2` est donc deux fois plus grande que cette fluctuation de référence.
+8. Éviter qu'une mesure isolée pèse trop lourd. Un point beaucoup plus bas que tous les autres peut orienter le calcul vers le mauvais creux. Le script limite donc les valeurs à huit fois le bruit dans les deux sens : `−12` devient `−8`, à la même date. Ce choix peut aussi atténuer une vraie baisse très profonde.
 
-Le détail officiel se trouve dans le [Kepler Archive Manual](https://archive.stsci.edu/kepler/manuals/archive_manual.pdf).
+Chaque méthode peut lire la courbe d'une étoile avec [`read_prepared_curve`](script/dataset/read_curves.py). Cette fonction renvoie les dates des mesures et le flux préparé à chaque date, sans chercher de transit. Les [deux courbes d'exemple](web/curves.html) sont aussi disponibles en CSV.
 
-### 2.4 Les trois colonnes effectivement utilisées
-
-Le programme lit seulement :
-
-#### `TIME`
-
-`TIME` est la date barycentrique exprimée en jours BKJD :
+Le chemin complet suivi par le programme est donc :
 
 ```text
-BKJD = BJD - 2 454 833
+fichiers FITS déjà téléchargés
+      ↓ read_kepler_fits_system
+filtrage + normalisation de chaque quarter + assemblage
+      ↓ preprocess_flux
+retrait des variations lentes + écarts rapportés au bruit + limitation des extrêmes
+      ↓
+courbe préparée dans un csv par étoile : dates et flux, que les méthodes peuvent lire
 ```
 
-Soustraire cette constante évite d'enregistrer de très grands nombres. Une valeur `TIME = 352,4` signifie donc environ 352,4 jours après l'origine temporelle choisie par Kepler.
 
-Les dates sont conservées. Si Kepler n'observe rien pendant plusieurs jours, le trou reste visible dans les valeurs de `TIME`.
+## 4. Comprendre le BLS avec MyBLS, puis Astropy
 
-#### `PDCSAP_FLUX`
+### 4.1 Idée intuitive
 
-Cette colonne contient le flux en électrons par seconde (`e⁻/s`). `PDC` signifie *Pre-search Data Conditioning* : le pipeline Kepler a déjà cherché à corriger plusieurs tendances instrumentales communes.
-
-Le flux `SAP_FLUX`, plus brut, est disponible mais n'est pas utilisé. Le choix de `PDCSAP_FLUX` permet de commencer avec une courbe déjà calibrée pour la recherche de transits.
-
-#### `SAP_QUALITY`
-
-Cette valeur indique si la mesure a subi un événement connu : perte de pointage, rayon cosmique, réaction de la sonde, etc. Le programme conserve uniquement :
-
-```text
-SAP_QUALITY = 0
-```
-
-Cela signifie qu'aucun indicateur de qualité n'est levé pour cette cadence.
-
-### 2.5 Exemple d'une ligne réelle
-
-Voici une mesure du quarter Q4 de l'étoile KIC 5542466 :
-
-| Variable | Valeur |
-|---|---:|
-| `TIME` | 352,3970285 BKJD |
-| `PDCSAP_FLUX` | 7 653,161 e⁻/s |
-| `SAP_QUALITY` | 0 |
-
-Le flux médian de ce quarter vaut 7 663,471 e⁻/s. La première normalisation calcule :
-
-```text
-7 653,161 / 7 663,471 - 1 ≈ -0,00135
-```
-
-La mesure se trouve donc environ 0,135 % sous le niveau médian du quarter. Une seule valeur négative ne prouve rien : il faut vérifier si des baisses analogues se répètent périodiquement.
-
-### 2.6 Quelles variables ne sont pas utilisées ?
-
-Le BLS actuel n'utilise ni l'incertitude `PDCSAP_FLUX_ERR`, ni le fond, ni les positions sur le capteur. Au terme du prétraitement, son entrée contient uniquement :
-
-```text
-temps = [t₁, t₂, …, tₙ]
-flux  = [y₁, y₂, …, yₙ]
-```
-
-Cette précision est importante pour la comparaison future. Si un réseau reçoit davantage de variables, une amélioration pourra venir des informations supplémentaires et pas seulement de l'architecture neuronale. La comparaison principale devra donc commencer avec les mêmes informations physiques.
-
----
-
-## 3. Qu'appelle-t-on un système dans ce projet ?
-
-### 3.1 Une étoile, pas une ligne et pas une planète
-
-Chaque étoile du catalogue Kepler possède un identifiant `KIC` (*Kepler Input Catalog*). L'unité classée par le projet est cette étoile :
-
-```text
-un exemple du dataset = un identifiant KIC = un système stellaire
-```
-
-Un même système peut contenir plusieurs planètes. Il reste pourtant un seul exemple de classification :
-
-```text
-« au moins une planète confirmée recherchable »
-ou
-« aucune signature KOI/TCE cataloguée »
-```
-
-On ne crée donc pas plusieurs courbes identiques lorsqu'une étoile possède plusieurs planètes.
-
-### 3.2 Plusieurs fichiers forment une seule courbe
-
-Le programme cherche jusqu'à trois quarters pour chaque KIC. Il lit leurs mesures valides, normalise chaque quarter, rassemble les points et les trie par date.
-
-La représentation d'un système est donc :
-
-```text
-KIC
- ├── quarter A : (t₁, F₁), …
- ├── quarter B : (tⱼ, Fⱼ), …
- └── quarter C : (tₖ, Fₖ), …
-
-après concaténation : [(t₁, y₁), …, (tₙ, yₙ)]
-```
-
-La longueur `n` varie d'une étoile à l'autre. Les trous temporels ne sont pas remplacés par des valeurs inventées.
-
-### 3.3 Exemple complet : KIC 5542466
-
-KIC 5542466 est l'hôte de la planète confirmée Kepler-1756 b. Le catalogue donne :
-
-- période : 2,35574505 jours ;
-- durée du transit : 1,796 heure ;
-- partition du dataset : test.
-
-Trois fichiers ont été obtenus :
-
-| Quarter | Lignes du FITS | Lignes conservées | Dates BKJD | Flux médian |
-|---:|---:|---:|---:|---:|
-| Q4 | 4 397 | 3 870 | 352,40 à 442,20 | 7 663,47 e⁻/s |
-| Q5 | 4 634 | 4 231 | 443,92 à 537,63 | 8 109,93 e⁻/s |
-| Q7 | 4 375 | 3 638 | 630,22 à 719,55 | 7 620,17 e⁻/s |
-| **total** | **13 406** | **11 739** | trois segments | 11 739 couples `(tᵢ, yᵢ)` |
-
-Q6 n'était pas disponible pour cette étoile ; Q7 a été utilisé comme remplacement. C'est la raison du grand trou entre les deuxième et troisième segments.
-
-![Courbe de lumière réelle du système KIC 5542466, avant et après repliement à la période orbitale](docs/kic-5542466-light-curve.png)
-
-Comment lire la figure :
-
-1. le panneau supérieur montre le flux relatif en fonction de la date ;
-2. les variations longues et les lacunes sont nettement visibles ;
-3. le transit, qui ne dure que 1,796 heure, est difficile à voir sur plusieurs centaines de jours ;
-4. le panneau inférieur replie tous les points à la période connue uniquement pour illustrer le phénomène ;
-5. les transits successifs se retrouvent alors autour de la même abscisse, zéro heure ;
-6. la médiane rouge fait apparaître la baisse commune au milieu.
-
-La période connue utilisée pour cette figure n'est pas donnée au BLS. Dans l'expérience, le BLS doit la retrouver seul en essayant de nombreuses périodes.
-
----
-
-## 4. Que signifient TCE, KOI, candidat et confirmé ?
-
-Ces mots décrivent des étapes successives, pas des synonymes.
-
-### 4.1 Cible Kepler
-
-Une **cible** est simplement une étoile observée. À ce stade, aucune planète n'est supposée.
-
-### 4.2 TCE : un signal automatique
-
-Un **TCE** (*Threshold Crossing Event*) est un signal périodique qui franchit le seuil du pipeline automatique Kepler. Cela signifie : « le calcul a trouvé quelque chose d'assez significatif pour être enregistré ».
-
-Un TCE n'est pas encore une planète. Une binaire à éclipses, du bruit ou un artefact peuvent produire un signal périodique.
-
-### 4.3 KOI : un objet étudié plus sérieusement
-
-Un **KOI** (*Kepler Object of Interest*) est un objet retenu pour une analyse plus approfondie. Un KOI reçoit une disposition, notamment :
-
-- `CANDIDATE` : le signal reste compatible avec une planète, sans confirmation définitive ;
-- `FALSE POSITIVE` : une autre explication a été retenue ;
-- `CONFIRMED` : la nature planétaire est confirmée.
-
-### 4.4 CONTROL : une catégorie créée ici
-
-`CONTROL` n'est pas une disposition officielle de planète. Dans ce projet, un contrôle est une cible du catalogue stellaire DR25 qui n'apparaît chez **aucun hôte KOI et aucun hôte TCE DR25**.
-
-La progression peut se résumer ainsi :
-
-```text
-cible observée
-   │
-   ├── aucun TCE/KOI catalogué ──► peut devenir CONTROL dans ce projet
-   │
-   └── signal TCE
-          │
-          └── éventuellement KOI
-                 ├── CANDIDATE
-                 ├── FALSE POSITIVE
-                 └── CONFIRMED ──► peut devenir positif dans ce projet
-```
-
-Il serait incorrect de mettre les faux positifs ou les candidats dans les contrôles : leur courbe contient justement un signal ressemblant parfois fortement à un transit. Ils formeraient une autre question scientifique, celle du *vetting* des candidats.
-
-Il serait également incorrect d'affirmer que les contrôles ne possèdent aucune planète. Ils ne possèdent **aucun signal catalogué dans les tables utilisées**. Une planète non transitante ou trop faible peut toujours être présente.
-
----
-
-## 5. Comment le dataset de 3 000 systèmes est-il construit ?
-
-### 5.1 Sources utilisées
-
-Le script `script/dataset/build.py` croise quatre sources NASA :
-
-| Source | Information extraite | Utilité |
-|---|---|---|
-| table `q1_q17_dr25_koi`, disposition `CONFIRMED` | KIC, noms, périodes, époques et durées | construire les positifs |
-| table complète `q1_q17_dr25_koi` | tous les KIC possédant un KOI | les exclure des contrôles |
-| table `q1_q17_dr25_tce` | tous les KIC possédant un TCE | les exclure des contrôles |
-| table `q1_q17_dr25_stellar` | tous les KIC stellaires observés | population de départ des contrôles |
-
-Les observations FITS sont ensuite téléchargées depuis MAST. Les requêtes exactes et les empreintes SHA-256 des fichiers sources sont conservées dans `data/kepler_3000/provenance.json`.
-
-Le dataset Kaggle téléchargé au début du projet n'est plus utilisé comme vérité terrain. Il contient des courbes déjà transformées et des labels de candidats. Cela empêchait de définir proprement les négatifs et de repartir des mêmes observations brutes pour les deux méthodes.
-
-### 5.2 Construction de la classe positive
-
-Le script procède dans cet ordre :
-
-1. il lit tous les événements dont `koi_disposition = 'CONFIRMED'` ;
-2. il les regroupe par KIC, car plusieurs planètes peuvent tourner autour de la même étoile ;
-3. il garde un système si au moins une de ses planètes confirmées a une période inférieure ou égale à 30 jours ;
-4. il obtient ainsi 1 610 systèmes éligibles avant sous-échantillonnage ;
-5. il en sélectionne 42 de manière déterministe.
-
-Pourquoi imposer `P ≤ 30 jours` ? Parce que le BLS ne recherche que les périodes comprises entre 0,5 et 30 jours. Mettre dans la classe positive uniquement des planètes hors de cette plage rendrait leur détection impossible par construction.
-
-Les 42 systèmes retenus contiennent :
-
-- 59 planètes confirmées au total ;
-- 54 planètes dont la période est inférieure ou égale à 30 jours ;
-- 11 systèmes contenant plusieurs planètes confirmées.
-
-### 5.3 Construction de la classe de contrôle
-
-Le script part des cibles du catalogue stellaire, puis retire :
-
-1. tout KIC apparaissant dans la table KOI, quelle que soit sa disposition ;
-2. tout KIC apparaissant dans la table TCE ;
-3. tout hôte confirmé, par sécurité explicite.
-
-Après ces exclusions, il reste 182 762 contrôles éligibles. Le script en sélectionne 2 958.
-
-Cette règle est volontairement plus stricte que « aucune planète confirmée ». Une étoile candidate n'est pas utilisée comme contrôle.
-
-### 5.4 Pourquoi seulement 42 positifs ?
-
-Le projet cherche à reproduire une situation où les systèmes détectables sont rares. Les effectifs sont :
-
-| Classe | Nombre | Proportion |
-|---|---:|---:|
-| `CONFIRMED` | 42 | 1,4 % |
-| `CONTROL` | 2 958 | 98,6 % |
-| **total** | **3 000** | **100 %** |
-
-Si le dataset contenait 1 500 positifs et 1 500 négatifs, la précision serait artificiellement plus facile à obtenir. Dans une recherche réelle, une méthode rencontre surtout des étoiles sans signal catalogué. Le déséquilibre fait donc partie de la question étudiée.
-
-### 5.5 Sélection déterministe
-
-La sélection utilise la graine `727`. Pour chaque KIC, le programme calcule une clé SHA-256 à partir de la graine, du label et de l'identifiant, puis trie les systèmes selon cette clé.
-
-Ce mécanisme joue le rôle d'un tirage pseudo-aléatoire mais possède deux avantages :
-
-- une nouvelle exécution choisit exactement les mêmes systèmes ;
-- le choix ne dépend pas de l'ordre des lignes renvoyées par le serveur.
-
-Il ne faut pas interpréter SHA-256 comme une méthode astronomique : c'est uniquement un moyen reproductible de sélectionner un sous-ensemble.
-
-### 5.6 Ancienne répartition interne du premier dataset
-
-Chaque classe est répartie séparément afin que les trois partitions contiennent des positifs :
-
-| Partition | Confirmés | Contrôles | Total |
-|---|---:|---:|---:|
-| entraînement | 32 | 2 068 | 2 100 |
-| validation | 5 | 445 | 450 |
-| test | 5 | 445 | 450 |
-
-Cette répartition a servi aux premiers essais du BLS. Elle ne doit pas servir à entraîner le réseau de neurones : avec seulement 32 systèmes positifs dans la partie `train`, le réseau n'aurait pas assez d'exemples pour apprendre.
-
-Dans la suite du projet, les **3 000 systèmes complets sont réservés à la comparaison finale**. Le BLS et le réseau seront évalués sur ces mêmes étoiles. Le réseau n'en verra aucune pendant son entraînement.
-
-### 5.7 Téléchargement des courbes
-
-Pour chaque KIC, le script demande d'abord Q4, Q5 et Q6. Si un fichier manque, il cherche un remplacement dans Q1, Q2, Q3, puis Q7 à Q17. Il conserve au maximum trois fichiers.
-
-La couverture finale est :
-
-| Fichiers FITS disponibles | Systèmes |
-|---:|---:|
-| 3 | 2 786 |
-| 2 | 97 |
-| 1 | 117 |
-| 0 | 0 |
-
-Tous les positifs ont trois fichiers. Certains contrôles ont une couverture plus courte, ce qui constitue un biais possible : avec moins de jours observés, on a moins de chances de voir plusieurs événements périodiques.
-
-Les FITS occupent environ 9,2 Go. Ils ne sont pas publiés dans Git, mais chaque observation peut être retéléchargée depuis sa source.
-
-### 5.8 Que contient `manifest.csv` ?
-
-Le manifeste possède une ligne par KIC. Ses colonnes ne sont pas toutes des entrées de l'algorithme :
-
-| Colonne | Sens | Donnée au BLS ? |
-|---|---|---:|
-| `kepid` | identifiant de l'étoile | seulement pour retrouver ses fichiers |
-| `label` | `CONFIRMED` ou `CONTROL` | non, utilisé pour l'évaluation |
-| `has_confirmed_planet` | version binaire du label | non |
-| `confirmed_planet_count` | nombre total de planètes confirmées | non |
-| `detectable_planet_count` | nombre de planètes avec `P ≤ 30 j` | non |
-| `confirmed_planet_names` | noms officiels | non |
-| `split` | partition expérimentale | non |
-| `signal_count` | signaux recherchables connus | non |
-| `periods_days` | périodes cataloguées | non, seulement pour vérifier la période trouvée |
-| `epochs_bkjd` | centres de transit catalogués | non |
-| `durations_hours` | durées cataloguées | non |
-| `quarters` | quarters initialement demandés | non |
-
-Cette table sert donc à organiser l'expérience et à connaître la réponse attendue. Les entrées physiques du BLS viennent des FITS.
-
-### 5.9 Un second dataset pour entraîner le réseau
-
-Un réseau de neurones ne peut pas apprendre à reconnaître un transit avec seulement 42 systèmes positifs. Le script utilise donc un second profil, nommé `training`, qui reprend exactement le même code de sélection et de téléchargement que le premier dataset.
-
-Ce second dataset contient :
-
-| Partition | Confirmés | Contrôles | Total |
-|---|---:|---:|---:|
-| entraînement | 1 200 | 1 200 | 2 400 |
-| validation | 300 | 300 | 600 |
-| **total** | **1 500** | **1 500** | **3 000** |
-
-La proportion de 50 % de positifs ne représente pas la fréquence réelle des planètes. Elle sert uniquement à donner au réseau suffisamment d'exemples des deux classes pendant l'apprentissage.
-
-La séparation entre les deux datasets est stricte : avant de sélectionner le dataset d'entraînement, le programme lit `data/kepler_3000/manifest.csv` et exclut ses 3 000 identifiants KIC. Une même étoile ne peut donc pas être vue pendant l'entraînement puis réapparaître dans la comparaison finale. Le fichier `provenance.json` enregistre le manifeste exclu, son empreinte SHA-256 et le nombre d'éventuels recouvrements, qui doit rester égal à zéro.
-
-Le dataset d'entraînement ne possède volontairement pas de partition `test` : son bloc `validation` sert à choisir l'architecture et les paramètres. Le seul test final est le dataset réaliste `kepler_3000`, commun au BLS et au réseau.
-
----
-
-## 6. Comment la courbe est-elle préparée ?
-
-Le BLS fonctionne mieux si le niveau moyen et les variations très lentes ont été retirés. Le prétraitement doit cependant éviter d'effacer les transits courts.
-
-### Étape 1 — retirer les mesures invalides
-
-Pour chaque quarter, une ligne est conservée si :
-
-```text
-TIME est fini
-PDCSAP_FLUX est fini
-SAP_QUALITY = 0
-```
-
-### Étape 2 — mettre les quarters au même niveau
-
-Le flux absolu peut différer entre quarters. Pour chaque quarter, on calcule sa médiane `M`, puis :
-
-```text
-rᵢ = Fᵢ / M - 1
-```
-
-Interprétation :
-
-- `rᵢ = 0` : flux égal à la médiane ;
-- `rᵢ = -0,001` : flux 0,1 % sous la médiane ;
-- `rᵢ = +0,001` : flux 0,1 % au-dessus.
-
-La médiane est préférée à la moyenne parce qu'elle est moins déplacée par quelques valeurs extrêmes.
-
-### Étape 3 — concaténer sans supprimer les trous
-
-Les couples `(TIME, r)` de tous les quarters sont réunis et triés par `TIME`. Aucune interpolation n'est faite. Le temps du premier point est ensuite soustrait à toutes les dates ; la courbe commence donc à `t = 0`, mais les écarts sont conservés.
-
-### Étape 4 — retirer les variations lentes
-
-Une médiane glissante d'environ deux jours, soit 99 cadences, estime une tendance locale `mᵢ`. On calcule :
-
-```text
-eᵢ = rᵢ - mᵢ
-```
-
-Une variation sur plusieurs jours est alors fortement réduite. Un transit de quelques heures devrait être mieux préservé car il occupe une petite partie de la fenêtre.
-
-Ce choix n'est pas neutre : un filtre trop court pourrait supprimer le transit ; un filtre trop long laisserait trop de variabilité stellaire. Deux jours est donc un paramètre de la méthode.
-
-### Étape 5 — exprimer le flux en unités de bruit
-
-On centre les résidus par leur médiane, puis on estime leur dispersion avec la MAD :
-
-```text
-MAD = médiane(|eᵢ - médiane(e)|)
-σ_robuste = 1,4826 × MAD
-yᵢ = (eᵢ - médiane(e)) / σ_robuste
-```
-
-Le facteur `1,4826` rend cette estimation comparable à un écart-type lorsque le bruit est gaussien. Après transformation, `y = -3` signifie approximativement « trois niveaux de bruit robuste sous la médiane ».
-
-### Étape 6 — limiter les valeurs extrêmes
-
-Les valeurs sont bornées entre `-8` et `+8`. Cette opération empêche quelques points aberrants de dominer le calcul :
-
-```text
-yᵢ final = min(8, max(-8, yᵢ))
-```
-
-Elle peut également limiter un transit extrêmement profond. C'est donc encore un choix à documenter, pas une vérité physique.
-
-### Résultat du prétraitement
-
-Pour un système, le BLS reçoit finalement :
-
-```text
-t = dates en jours, avec les trous réels
-y = flux sans dimension, centré et exprimé en bruit robuste
-```
-
----
-
-## 7. Comment fonctionne le Box Least Squares ?
-
-### 7.1 Idée intuitive
-
-Le BLS cherche un motif qui ressemble à une boîte :
+MyBLS est le BLS pédagogique écrit dans `script/bls/mybls/`. Il reçoit uniquement les dates et le flux préparé décrits à la section 3. Il cherche un motif qui ressemble à une boîte :
 
 ```text
 flux normal ─────────┐       ┌─────────
@@ -607,13 +240,13 @@ flux en transit     └───────┘
 
 Le modèle est volontairement simple. Un vrai transit possède des bords arrondis et dépend de l'assombrissement centre-bord de l'étoile, mais une boîte donne une approximation rapide de trois propriétés : sa position, sa durée et sa profondeur.
 
-### 7.2 Pourquoi ne voit-on pas directement les transits ?
+### 4.2 Pourquoi ne voit-on pas directement les transits ?
 
 Une période de 10 jours observée pendant 270 jours produit environ 27 transits. Chaque transit peut ne durer que quelques heures. Sur le graphique complet, ces petites baisses sont noyées parmi des milliers de points.
 
 L'idée est donc de tester une période `P`, puis de superposer mentalement tous les intervalles de longueur `P`. Si `P` est correcte, les transits se placent les uns au-dessus des autres. Si `P` est incorrecte, les baisses se répartissent à des phases différentes et ne forment pas de motif stable.
 
-### 7.3 Calcul de la phase
+### 4.3 Calcul de la phase
 
 Pour une période d'essai `P` et une origine `t₀`, on transforme chaque date en phase :
 
@@ -629,7 +262,7 @@ La phase est comprise entre 0 et 1 :
 
 Deux mesures séparées exactement de `P` jours ont la même phase. Replier la courbe revient à tracer `yᵢ` en fonction de `φᵢ` plutôt qu'en fonction de la date absolue.
 
-### 7.4 Ajustement de la boîte
+### 4.4 Ajustement de la boîte
 
 Pour chaque période, le BLS essaie également plusieurs durées et plusieurs positions de la boîte. Le modèle possède deux niveaux :
 
@@ -637,6 +270,8 @@ Pour chaque période, le BLS essaie également plusieurs durées et plusieurs po
 mᵢ = niveau normal             hors de la boîte
 mᵢ = niveau normal - profondeur dans la boîte
 ```
+
+`fit_box` dans `box.py` sépare les mesures placées dans la boîte de celles placées hors de la boîte. Il calcule la moyenne de chaque groupe. La profondeur est la différence entre le niveau extérieur et le niveau intérieur. Si cette différence est négative, le signal est une hausse de lumière et la boîte est rejetée.
 
 Il choisit les paramètres qui réduisent le plus les résidus :
 
@@ -648,20 +283,19 @@ Autrement dit, il compare la courbe à une ligne presque constante puis demande 
 
 Le calcul est répété pour un grand nombre de périodes. La période donnant le meilleur signal devient le candidat principal du système.
 
-### 7.5 Les deux implémentations comparées
+### 4.5 Où se trouve le code ?
 
-Le projet applique le même prétraitement à deux implémentations du BLS :
+Le code est séparé selon son rôle :
 
 ```text
 script/bls/
-├── preprocessing/   lecture et préparation communes des courbes
 ├── mybls/           implémentation pédagogique écrite dans ce projet
 └── astropy/          appel à la bibliothèque scientifique Astropy
 ```
 
-MyBLS sert à montrer chaque étape du calcul avec du code Python lisible. Astropy fournit ensuite la méthode scientifique de référence, avec une grille beaucoup plus fine et des diagnostics supplémentaires. La comparaison porte sur la recherche BLS, puisque les deux méthodes reçoivent les mêmes temps et le même flux préparé.
+La section 3 décrit la préparation dans `script/dataset/`. Les sections 4.3 à 4.9 expliquent les fonctions de `mybls/`. Astropy est expliqué ensuite, après que le calcul simple a été entièrement déroulé.
 
-### 7.6 Comment MyBLS construit-il les périodes testées ?
+### 4.6 Construire la liste des périodes
 
 MyBLS ne connaît pas la période de la planète. `period_grid(minimum, maximum, count)` dans `script/bls/mybls/search.py` construit une liste régulièrement espacée. L'évaluation réelle appelle :
 
@@ -683,7 +317,19 @@ Pour chacune des 300 périodes, MyBLS essaie :
 2. 100 positions possibles de la boîte dans le cycle ;
 3. tous les couples période, durée et position ainsi formés.
 
-`fit_box` sépare alors les mesures situées dans la boîte de celles situées hors de la boîte. Il calcule la moyenne de chaque groupe et l'erreur quadratique du modèle. Une boîte n'est conservée que si le flux moyen est plus faible dedans que dehors.
+### 4.7 Organiser tous les essais
+
+`box_least_squares` dans `search.py` organise les essais ainsi :
+
+```text
+pour chaque période
+    pour chaque durée
+        pour chacune des 100 positions
+            ajuster la boîte
+            mesurer son erreur
+```
+
+### 4.8 Garder la meilleure boîte
 
 La puissance MyBLS est :
 
@@ -691,13 +337,62 @@ La puissance MyBLS est :
 puissance = erreur du modèle constant - erreur du modèle avec boîte
 ```
 
-La boîte qui maximise cette réduction d'erreur devient le résultat MyBLS.
+La boîte qui maximise cette réduction d'erreur devient le résultat MyBLS. Une grande puissance signifie que les deux niveaux de la boîte expliquent mieux la courbe qu'une luminosité constante.
 
-### 7.7 Résultat produit par MyBLS
+### 4.9 Lire le résultat MyBLS
 
-MyBLS renvoie la période, la durée, la position du transit, sa profondeur, les niveaux moyens dans et hors transit, le nombre de mesures dans la boîte et la puissance obtenue. Trouver une boîte ne suffit pas pour déclarer une exoplanète : même une étoile sans planète possède toujours un meilleur essai parmi tous ceux testés.
+| Champ | Signification |
+|---|---|
+| `period` | période du meilleur motif |
+| `duration` | durée de la boîte |
+| `transit_time` | position temporelle du transit dans le cycle |
+| `depth` | différence entre le niveau extérieur et le niveau intérieur |
+| `power` | erreur retirée grâce à la boîte |
+| `inside_level` | flux moyen dans la boîte |
+| `outside_level` | flux moyen hors de la boîte |
+| `points_inside` | nombre de mesures dans la boîte |
 
-### 7.8 Domaine exploré par Astropy
+Trouver une boîte ne suffit pas pour déclarer une exoplanète : même une étoile sans planète possède toujours un meilleur essai parmi tous ceux testés.
+
+Les fichiers MyBLS suivent exactement ces étapes :
+
+| Fichier | Rôle |
+|---|---|
+| `observations.py` | vérifie les mesures, les trie et fait commencer le temps à zéro |
+| `phase.py` | replie les dates pour une période |
+| `box.py` | ajuste une boîte et calcule son erreur |
+| `search.py` | construit les périodes, organise les essais et renvoie le meilleur résultat |
+| `script/evaluate_mybls.py` | charge les courbes, calcule les scores et applique le seuil |
+
+### 4.10 Exemple minimal complet
+
+Cet exemple fabrique une baisse de `2 %`, longue de `0,16` jour et répétée tous les deux jours :
+
+```python
+from script.bls.mybls.search import box_least_squares, period_grid
+
+times = [index * 0.02 for index in range(1000)]
+flux = [
+    0.98 if time % 2.0 < 0.16 else 1.0
+    for time in times
+]
+
+result = box_least_squares(
+    times,
+    flux,
+    periods=period_grid(1.5, 2.5, 101),
+    durations=[0.16],
+    phase_steps=100,
+)
+
+print(result.period)
+print(result.duration)
+print(result.depth)
+```
+
+Le résultat attendu est une période proche de `2` jours, une durée proche de `0,16` jour et une profondeur proche de `0,02`.
+
+### 4.11 Domaine exploré par Astropy
 
 L'implémentation sépare la recherche en trois bandes :
 
@@ -707,7 +402,7 @@ L'implémentation sépare la recherche en trois bandes :
 | 1 à 3 jours | 0,04 ; 0,08 ; 0,125 ; 0,20 | 0,96 ; 1,92 ; 3 ; 4,8 h |
 | 3 à 30 jours | 0,08 ; 0,125 ; 0,20 ; 0,30 ; 0,50 | 1,92 ; 3 ; 4,8 ; 7,2 ; 12 h |
 
-Au total, environ 100 000 périodes sont distribuées uniformément en **fréquence** `1/P`. Une grille régulière en fréquence contrôle mieux le décalage de phase accumulé sur une longue observation qu'une grille simplement régulière en période.
+Au total, environ 100 000 périodes sont distribuées uniformément en fréquence `1/P`. Une grille régulière en fréquence contrôle mieux le décalage de phase accumulé sur une longue observation qu'une grille simplement régulière en période.
 
 Une étude de convergence a vérifié la densité de la grille sur les 32 positifs d'entraînement :
 
@@ -719,7 +414,7 @@ Une étude de convergence a vérifié la densité de la grille sur les 32 positi
 
 Passer de 100 000 à 200 000 ne retrouve aucun système supplémentaire dans ce test. La grille de 100 000 est donc conservée pour réduire le temps de calcul.
 
-### 7.9 Pourquoi utiliser Astropy ?
+### 4.12 Pourquoi utiliser Astropy ?
 
 Le calcul est réalisé par [`astropy.timeseries.BoxLeastSquares`](https://docs.astropy.org/en/stable/timeseries/bls.html), avec :
 
@@ -742,7 +437,7 @@ Références :
 
 La dépendance est bornée dans `requirements.txt` à `astropy>=8,<9`.
 
-### 7.10 Ce que renvoie Astropy pour un système
+### 4.13 Ce que renvoie Astropy pour un système
 
 Pour le meilleur motif trouvé, le programme enregistre notamment :
 
@@ -760,21 +455,27 @@ Le BLS trouve toujours son meilleur motif, même sur une étoile sans planète. 
 
 ---
 
-## 8. Du meilleur motif à une décision binaire
+## 5. Du meilleur motif à une décision binaire
 
-### 8.1 Pourquoi la puissance BLS seule ne suffit pas
+### 5.1 Pourquoi la puissance BLS seule ne suffit pas
 
-Une étoile variable peut produire une oscillation presque sinusoïdale. Une binaire à éclipses peut produire des baisses profondes. Une discontinuité instrumentale peut ressembler à une boîte. Ces signaux peuvent obtenir un score BLS élevé sans correspondre à une planète.
+MyBLS et Astropy trouvent toujours leur meilleur motif, y compris dans une courbe sans planète. Une étoile variable, une binaire à éclipses ou une discontinuité instrumentale peut ressembler à une boîte. Il faut donc transformer le résultat de chaque méthode en score, puis définir à partir de quel score la réponse devient positive.
 
-Astropy calcule donc des statistiques supplémentaires avec `compute_stats`. Le projet compare notamment le modèle en boîte à un modèle harmonique, plus adapté à une variation lisse.
-
-### 8.2 Score et seuil de MyBLS
+### 5.2 Score et seuil de MyBLS
 
 MyBLS transforme sa puissance en score relatif :
 
 ```text
 score = puissance de la meilleure boîte / erreur du modèle constant
 ```
+
+L'erreur du modèle constant est calculée avant toute boîte :
+
+```text
+erreur du modèle constant = somme((fluxᵢ - moyenne du flux)²)
+```
+
+Le score représente donc la part de cette erreur que la meilleure boîte parvient à retirer.
 
 MyBLS n'est pas entraîné : il ne modifie aucun poids et n'apprend aucun modèle. Seul son seuil de décision est calibré.
 
@@ -784,9 +485,18 @@ Les données de calibration se trouvent dans le dataset général :
 - `data/kepler_3000/fits/<kepid>/` contient les courbes ;
 - `script/evaluate_mybls.py` prend les 5 premières étoiles `CONFIRMED` et les 45 premières étoiles `CONTROL` dont le `split` vaut `train`.
 
-Le label `CONFIRMED` vient du catalogue Kepler. Le label `CONTROL` désigne ici une étoile sans KOI ni TCE catalogué. `script/calibrate.py` essaie les seuils possibles sur ces 50 scores et retient celui qui maximise F1. Ce seuil est ensuite appliqué sans modification à 5 autres étoiles `CONFIRMED` et 45 autres étoiles `CONTROL` du groupe `validation`.
+Le label `CONFIRMED` vient du catalogue Kepler. Le label `CONTROL` désigne une étoile témoin (section 2.2). `script/calibrate.py` essaie les seuils possibles sur ces 50 scores et retient celui qui maximise F1. Ce seuil est ensuite appliqué sans modification à 5 autres étoiles `CONFIRMED` et 45 autres étoiles `CONTROL` du groupe `validation`.
 
-### 8.3 Score de contrôle utilisé par Astropy
+La décision MyBLS est alors :
+
+```text
+score ≥ seuil : positif
+score < seuil : négatif
+```
+
+### 5.3 Score de contrôle utilisé par Astropy
+
+Astropy calcule avec `compute_stats` des informations absentes de MyBLS. Le projet compare notamment le modèle en boîte à un modèle harmonique, plus adapté à une variation lisse.
 
 On note :
 
@@ -803,7 +513,7 @@ Dans la convention renvoyée ici par Astropy, une valeur négative de `ΔlogL_ha
 
 Ce score de contrôle est construit autour des statistiques du BLS Astropy ; ce n'est pas une constante officielle valable pour toute étude.
 
-### 8.4 Choix du seuil Astropy
+### 5.4 Choix du seuil Astropy
 
 Une décision nécessite un seuil `T` :
 
@@ -816,7 +526,7 @@ Un seuil faible retrouve davantage de planètes mais accepte davantage de faux p
 
 Le seuil opérationnel est `162,8`, arrondi depuis `162,771681…`. Il maximise le score F1 sur les données de développement dans la plupart des plis.
 
-### 8.5 Validation croisée Astropy à six plis, étape par étape
+### 5.5 Validation croisée Astropy à six plis, étape par étape
 
 Même si le BLS n'apprend pas des millions de poids, choisir son score et son seuil à partir des labels est déjà une forme d'ajustement. Pour ne pas mesurer le résultat sur les mêmes objets qui ont choisi le seuil :
 
@@ -832,9 +542,9 @@ Le score `short_box_vs_harmonic`, c'est-à-dire la formule ci-dessus, a été ch
 
 ---
 
-## 9. Comment lire les résultats ?
+## 6. Comment lire les résultats ?
 
-### 9.1 Les quatre cas possibles
+### 6.1 Les quatre cas possibles
 
 | Vérité du catalogue | Décision BLS | Nom |
 |---|---|---|
@@ -847,10 +557,10 @@ Résultat hors pli :
 
 |  | 42 confirmés | 2 958 contrôles |
 |---|---:|---:|
-| **BLS détecté** | 11 vrais positifs | 14 faux positifs |
-| **BLS non détecté** | 31 faux négatifs | 2 944 vrais négatifs |
+| BLS détecté | 11 vrais positifs | 14 faux positifs |
+| BLS non détecté | 31 faux négatifs | 2 944 vrais négatifs |
 
-### 9.2 Précision
+### 6.2 Précision
 
 La précision répond à la question :
 
@@ -865,7 +575,7 @@ précision = TP / (TP + FP)
 
 Le BLS émet 25 alertes ; 11 correspondent à un système confirmé et 14 à un contrôle.
 
-### 9.3 Rappel
+### 6.3 Rappel
 
 Le rappel répond à une autre question :
 
@@ -880,7 +590,7 @@ rappel = TP / (TP + FN)
 
 Le seuil est donc conservateur : il évite beaucoup de fausses alertes mais ne retient qu'environ un quart des systèmes confirmés.
 
-### 9.4 F1
+### 6.4 F1
 
 Le score F1 est la moyenne harmonique de la précision et du rappel :
 
@@ -891,7 +601,7 @@ F1 = 2 × précision × rappel / (précision + rappel)
 
 Il devient faible si l'une des deux grandeurs est faible. Il permet de rechercher un compromis, mais il ne remplace pas l'examen séparé de la précision et du rappel.
 
-### 9.5 Pourquoi l'accuracy serait trompeuse
+### 6.5 Pourquoi l'accuracy serait trompeuse
 
 L'exactitude globale vaudrait :
 
@@ -909,7 +619,7 @@ Ce nombre semble excellent. Pourtant, une méthode répondant toujours « aucun 
 
 Elle aurait une meilleure accuracy tout en ne trouvant aucune planète. C'est pourquoi l'accuracy n'est pas la métrique principale sur ce dataset déséquilibré.
 
-### 9.6 Période retrouvée et classification ne sont pas identiques
+### 6.6 Période retrouvée et classification ne sont pas identiques
 
 Pour vérifier la période, une estimation est considérée correcte si elle est à 1 % près :
 
@@ -926,7 +636,7 @@ Cela montre les deux étapes distinctes :
 1. trouver un pic à une période intéressante ;
 2. décider que ce pic est assez crédible pour déclencher une alerte.
 
-### 9.7 Interprétation honnête
+### 6.7 Interprétation honnête
 
 Le résultat ne signifie ni « BLS marche à 44 % », ni « BLS ne vaut rien ».
 
@@ -939,7 +649,7 @@ Le futur réseau devra donc améliorer le compromis : retrouver plus de système
 
 ---
 
-## 10. Comment comparer correctement le futur réseau de neurones ?
+## 7. Comment comparer correctement le futur réseau de neurones ?
 
 La comparaison devra respecter au minimum les règles suivantes :
 
@@ -947,7 +657,7 @@ La comparaison devra respecter au minimum les règles suivantes :
 2. choisir son architecture et ses paramètres avec la partition `validation` de ce dataset ;
 3. ne jamais utiliser les 3 000 KIC de `kepler_3000` pendant ces deux étapes ;
 4. appliquer ensuite le BLS et le réseau aux mêmes 3 000 systèmes de comparaison ;
-5. fournir aux deux méthodes la même information physique : temps et flux ;
+5. pour chaque étoile, fournir aux deux méthodes les mêmes mesures de temps et de flux, issues des mêmes fichiers FITS ;
 6. publier la matrice de confusion, la précision, le rappel et F1 ;
 7. comparer aussi les courbes précision-rappel pour ne pas dépendre d'un seul seuil ;
 8. mesurer le temps de calcul et, pour le réseau, le coût de l'entraînement ;
@@ -957,9 +667,9 @@ Le réseau pourrait être meilleur parce qu'il peut apprendre des formes plus co
 
 ---
 
-## 11. Reproduire l'expérience
+## 8. Reproduire l'expérience
 
-### 11.1 Installation
+### 8.1 Installation
 
 ```bash
 python3 -m venv .venv
@@ -967,14 +677,18 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 11.2 Construire ou reprendre le dataset
+### 8.2 Construire ou reprendre le dataset
+
+Pour repartir de zéro, lancer `./dataset.sh` depuis la racine. Le script efface d'abord les anciens FITS et leurs états de téléchargement, puis recrée les manifestes et télécharge les deux jeux.
 
 ```bash
-./python.sh -m script.dataset.build manifest
-./python.sh -m script.dataset.build download --fallback
+./python.sh -m script.dataset.build_benchmark
+./python.sh -m script.dataset.download_fits --profile benchmark
 ```
 
 Le téléchargement est reprenable. Les fichiers déjà validés ne sont pas téléchargés une seconde fois. L'état est conservé dans `data/kepler_3000/download_status.csv`.
+
+Les scores de la section 6 ont été obtenus sur les jeux déjà téléchargés. Après reconstruction avec trois quarters consécutifs, il faut refaire la calibration et l'évaluation.
 
 Pour construire le dataset équilibré destiné à l'entraînement du réseau :
 
@@ -997,7 +711,7 @@ Le nombre de téléchargements simultanés vaut 4 par défaut et peut être modi
 DATA_WORKERS=8 ./data_training.sh
 ```
 
-### 11.3 Calibrer et évaluer MyBLS
+### 8.3 Calibrer et évaluer MyBLS
 
 ```bash
 ./python.sh -m script.evaluate_mybls --split train \
@@ -1009,7 +723,7 @@ DATA_WORKERS=8 ./data_training.sh
 
 La deuxième commande affiche la valeur `threshold` à utiliser à la place de `SEUIL` dans la troisième.
 
-### 11.4 Calculer les scores Astropy
+### 8.4 Calculer les scores Astropy
 
 ```bash
 ./python.sh -m script.evaluate_fits --split train --engine official \
@@ -1020,20 +734,20 @@ La deuxième commande affiche la valeur `threshold` à utiliser à la place de `
   --threshold 162.8 --output data/bls-official-test.json
 ```
 
-### 11.5 Refaire la validation croisée et le dashboard
+### 8.5 Refaire la validation croisée et le dashboard
 
 ```bash
 ./python.sh -m script.cross_validate_official_bls
 ./python.sh script/export_official_dashboard.py
 ```
 
-### 11.6 Régénérer la figure d'exemple
+### 8.6 Régénérer la figure d'exemple
 
 ```bash
 ./python.sh -m script.plot_system_example
 ```
 
-### 11.7 Lancer le dashboard localement
+### 8.7 Lancer le dashboard localement
 
 ```bash
 ./python.sh web/server.py
@@ -1041,7 +755,7 @@ La deuxième commande affiche la valeur `threshold` à utiliser à la place de `
 
 Puis ouvrir <http://localhost:8000>. La version publique est déployée automatiquement sur [GitHub Pages](https://tcrouzet.github.io/EmileTipe/) lorsque `web/` change sur `main`.
 
-### 11.8 Exécuter les tests
+### 8.8 Exécuter les tests
 
 ```bash
 ./python.sh -m unittest discover -s tests -v
@@ -1049,24 +763,24 @@ Puis ouvrir <http://localhost:8000>. La version publique est déployée automati
 
 ---
 
-## 12. Fichiers importants
+## 9. Fichiers importants
 
 ```text
 data/kepler_3000/
   manifest.csv                 un système et son label par ligne
-  provenance.json             sources, requêtes et paramètres de sélection
   download_status.csv         état reprenable des téléchargements
   fits/<KIC>/*.fits            observations, non publiées dans Git
 data/kepler_training/
   manifest.csv                 1 500 confirmés et 1 500 contrôles
-  provenance.json             preuve d'exclusion du dataset final
   download_status.csv         état reprenable des téléchargements
   fits/<KIC>/*.fits            observations, non publiées dans Git
 
 script/
   config.py                    paramètres communs
-  dataset/build.py             création du dataset
-  bls/preprocessing/           lecture, normalisation et filtrage communs
+  dataset/build_benchmark.py   manifeste du jeu de comparaison
+  dataset/build_training.py    manifeste du jeu d'entraînement
+  dataset/read_curves.py       lecture des courbes Kepler
+  dataset/preprocessing.py    nettoyage et normalisation du flux
   bls/mybls/                   implémentation pédagogique du projet
   bls/astropy/                 appel à la bibliothèque Astropy
   evaluate_fits.py             calcul des scores sur les systèmes
@@ -1097,9 +811,8 @@ slides/                        présentation générale
 
 ## Limites actuelles à garder en tête
 
-- Les contrôles ne sont pas garantis sans planète ; ils sont sans KOI ni TCE catalogué.
-- Seuls un à trois quarters sont utilisés, et non toute la mission Kepler.
-- Tous les positifs ont trois fichiers, contrairement à certains contrôles.
+- Une étoile témoin peut héberger une planète que Kepler n'a pas détectée.
+- Les trois quarters sont consécutifs, mais le premier peut varier selon l'étoile. Des interruptions peuvent aussi subsister à l'intérieur d'un quarter.
 - Les incertitudes de flux ne sont pas utilisées par le BLS actuel.
 - Le filtre médian et l'écrêtage peuvent modifier certains signaux.
 - La plage 0,5–30 jours exclut les périodes plus longues.

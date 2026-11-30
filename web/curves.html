@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="fr">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>EmileType — Courbes préparées</title>
+  <link rel="stylesheet" href="styles.css?v=1796037055301">
+</head>
+<body>
+  <main>
+    <header class="example-header">
+      <a href="index.html?v=1796037055301">Accueil</a>
+      <h1>Deux courbes préparées</h1>
+      <p class="lede">En haut, les mesures se suivent sans afficher les pauses. Le trait orange repère le zoom. En bas, les deux zooms montrent les mêmes cinq heures, à la même échelle. Le CSV conserve les dates d’origine.</p>
+    </header>
+    <div class="curves-grid">
+      <section>
+        <h2>Avec planète confirmée</h2>
+        <p>Étoile KIC 11348997 — planète Kepler-1089 b</p>
+        <img src="prepared-11348997.svg?v=1796037055301" alt="Vue d’ensemble de KIC 11348997 sans les pauses, puis zoom sur un creux au moment du transit de Kepler-1089 b">
+        <a href="prepared-11348997.csv?v=1796037055301" download>Télécharger le CSV de KIC 11348997</a>
+      </section>
+      <section>
+        <h2>Étoile témoin</h2>
+        <p>Étoile KIC 892977 — aucune planète confirmée</p>
+        <img src="prepared-892977.svg?v=1796037055301" alt="Vue d’ensemble de KIC 892977 sans les pauses, puis zoom sur les mêmes heures, sans creux comparable au centre">
+        <a href="prepared-892977.csv?v=1796037055301" download>Télécharger le CSV de KIC 892977</a>
+      </section>
+    </div>
+    <p>La bande jaune indique le moment attendu du transit. Le témoin ne montre pas de baisse comparable à cet instant. Il pourrait tout de même héberger une planète non détectée.</p>
+    <p>Le flux indique l'écart par rapport au niveau habituel de lumière. Une valeur de −2 indique une baisse de deux fois le bruit habituel. Voir aussi <a href="example.html?v=1796037055301">l'exemple avant prétraitement</a>.</p>
+  </main>
+</body>
+</html>

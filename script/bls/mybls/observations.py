@@ -18,6 +18,7 @@ def prepare_observations(
     if len(raw_times) != len(raw_flux):
         raise ValueError("times et flux doivent avoir la même longueur")
 
+    # On ignore une mesure entière si sa date ou sa luminosité n'est pas exploitable.
     samples = sorted(
         (time, value)
         for time, value in zip(raw_times, raw_flux)
@@ -26,6 +27,7 @@ def prepare_observations(
     if len(samples) < 4:
         raise ValueError("Il faut au moins quatre mesures finies")
 
+    # Changer l'origine conserve toutes les durées et évite de calculer sur de grandes dates.
     first_time = samples[0][0]
     clean_times = [time - first_time for time, _ in samples]
     clean_flux = [value for _, value in samples]

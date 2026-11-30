@@ -28,6 +28,7 @@ def period_grid(minimum: float, maximum: float, count: int) -> list[float]:
     """Construit ``count`` périodes régulièrement espacées."""
     if minimum <= 0 or maximum <= minimum or count < 2:
         raise ValueError("Il faut 0 < minimum < maximum et count >= 2")
+    # Inclure les deux bornes : count points forment count - 1 intervalles.
     step = (maximum - minimum) / (count - 1)
     return [minimum + index * step for index in range(count)]
 
@@ -58,22 +59,26 @@ def box_least_squares(
     if not tested_periods or not tested_durations:
         raise ValueError("Il faut au moins une période et une durée")
 
+    # Un modèle sans transit sert de référence commune à tous les essais.
     baseline_error = constant_error(clean_flux)
     best: BLSResult | None = None
     for period in tested_periods:
         phases = fold_times(clean_times, period)
+        # Le tri et les cumuls ne changent pas tant qu'on garde la même période.
         folded_curve = prepare_folded_curve(phases, clean_flux)
         for duration in tested_durations:
             if duration <= 0 or duration >= period:
                 continue
             duration_fraction = duration / period
             for step in range(phase_steps):
+                # Seul le début de la boîte se déplace ; sa durée est fixée pour ces essais.
                 start_phase = step / phase_steps
                 box = fit_prepared_box(folded_curve, start_phase, duration_fraction)
                 if box is None:
                     continue
                 power = baseline_error - box.squared_error
                 if best is None or power > best.power:
+                    # Le résultat indique le milieu du transit, pas le début de la boîte.
                     center_phase = (
                         box.start_phase + duration_fraction / 2
                     ) % 1.0

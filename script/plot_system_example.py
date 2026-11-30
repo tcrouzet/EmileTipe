@@ -4,30 +4,30 @@
 from __future__ import annotations
 
 import argparse
-import csv
 from pathlib import Path
 
 import matplotlib.pyplot as plt
 import numpy as np
 
 from script import config
-from script.bls.preprocessing.common import preprocess_flux
-from script.bls.preprocessing.data import read_kepler_fits_system
+from script.dataset.common import BENCHMARK_DIR, read_csv
+from script.dataset.read_curves import read_kepler_fits_system, read_prepared_curve
 
 
 def manifest_row(dataset_dir: Path, kepid: int) -> dict[str, str]:
-    with (dataset_dir / "manifest.csv").open(newline="", encoding="utf-8") as stream:
-        for row in csv.DictReader(stream):
-            if int(row["kepid"]) == kepid:
-                return row
+    """Retrouve les paramètres connus d'une étoile dans le manifeste."""
+    for row in read_csv(dataset_dir / "manifest.csv"):
+        if int(row["kepid"]) == kepid:
+            return row
     raise ValueError(f"KIC {kepid} absent du manifeste")
 
 
 def main() -> int:
+    """Compare visuellement les mesures en temps réel et les transits superposés."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--kepid", type=int, default=5_542_466)
     parser.add_argument(
-        "--dataset-dir", type=Path, default=config.DATA_DIR / "kepler_3000"
+        "--dataset-dir", type=Path, default=BENCHMARK_DIR
     )
     parser.add_argument(
         "--output",
@@ -44,13 +44,9 @@ def main() -> int:
     times, relative_flux = read_kepler_fits_system(args.dataset_dir, args.kepid)
     time = np.asarray(times)
     flux = np.asarray(relative_flux)
-    cleaned, _ = preprocess_flux(
-        flux,
-        cadence_days=config.CADENCE_DAYS,
-        detrend_window_days=config.DETREND_WINDOW_DAYS,
-        sigma_clip=config.SIGMA_CLIP,
-    )
+    _, cleaned = read_prepared_curve(args.dataset_dir, args.kepid)
     cleaned_flux = np.asarray(cleaned)
+    # Utiliser ici la période connue pour l'illustration, avec le centre du transit à zéro.
     phase_hours = (((time - epoch + period / 2) % period) - period / 2) * 24
 
     figure, axes = plt.subplots(2, 1, figsize=(10, 6.2), constrained_layout=True)
@@ -69,6 +65,7 @@ def main() -> int:
     )
     edges = np.linspace(-period * 12, period * 12, 121)
     centers = (edges[:-1] + edges[1:]) / 2
+    # La médiane de chaque intervalle de phase rend le transit visible parmi les points bruités.
     medians = np.asarray([
         np.median(cleaned_flux[(phase_hours >= left) & (phase_hours < right)])
         if np.any((phase_hours >= left) & (phase_hours < right))

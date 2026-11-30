@@ -88,6 +88,9 @@ footer a { color: inherit; }
 .field-notes { margin: 20px 0 0; padding-left: 22px; color: var(--muted); font-size: 12px; line-height: 1.6; }
 .field-notes li { margin-top: 8px; }
 .field-notes a { color: var(--blue); }
+.curves-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 24px; margin-bottom: 24px; }
+.curves-grid img { display: block; width: 100%; height: auto; }
+.curves-grid a { color: var(--blue); }
 .documentation { width: min(860px, calc(100% - 40px)); margin: auto; padding: 34px 0; line-height: 1.6; }
 .documentation nav { margin-bottom: 30px; }
 .documentation a { color: var(--blue); }
@@ -104,6 +107,7 @@ footer a { color: inherit; }
   .dashboard-grid { grid-template-columns: 1fr; }
 }
 @media (max-width: 650px) {
+  .curves-grid { grid-template-columns: 1fr; }
   main { width: min(100% - 24px, 1180px); padding-top: 18px; }.hero { align-items: flex-start; flex-direction: column; }
   .brand { margin-bottom: 18px; }.controls { grid-template-columns: 1fr; }.metrics { gap: 8px; }.metric { min-height: 118px; padding: 16px; }.metric strong { font-size: 31px; }
   .confusion-panel, .scores-panel, .chart-panel, .table-panel { padding: 17px; }.panel-heading { flex-direction: column; }.legend { flex-wrap: wrap; }.matrix { grid-template-columns: 84px 1fr 1fr; }
