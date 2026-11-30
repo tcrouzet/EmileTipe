@@ -1,46 +1,37 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { data: null, threshold: 7 };
+const state = { data: null, threshold: 1 };
 const percent = (value) => Number.isFinite(value) ? `${(100 * value).toFixed(1).replace(".", ",")} %` : "—";
 const ratio = (a, b) => b ? a / b : NaN;
 const number = (value, digits = 2) => Number(value).toLocaleString("fr-FR", { maximumFractionDigits: digits });
 
-function classify(results, threshold, positiveLabel, scoreField) {
+function confusionCounts(results, realPositive, hasDetection) {
   const c = { tp: 0, fp: 0, tn: 0, fn: 0 };
   results.forEach((row) => {
-    const real = row.label === positiveLabel;
-    const detected = row[scoreField] >= threshold;
+    const real = realPositive(row);
+    const detected = hasDetection(row);
     if (real && detected) c.tp++; else if (!real && detected) c.fp++; else if (!real) c.tn++; else c.fn++;
   });
   return c;
 }
 
-function setScore(name, value) {
-  $(name).textContent = percent(value);
-  $(`${name}-bar`).style.width = `${Number.isFinite(value) ? value * 100 : 0}%`;
-}
-
-function comparisonSummary(decisions, prefix) {
-  const summary = { tp: 0, fp: 0, tn: 0, fn: 0 };
-  decisions.forEach((row) => {
-    const detected = row[`${prefix}_detected`];
-    if (row.real_positive && detected) summary.tp++; else if (!row.real_positive && detected) summary.fp++; else if (!row.real_positive) summary.tn++; else summary.fn++;
-  });
-  return summary;
+function detectionScores({ tp, fp, fn }) {
+  // Les vrais négatifs n’augmentent pas la qualité d’un détecteur de planètes.
+  return { precision: ratio(tp, tp + fp), recall: ratio(tp, tp + fn), f1: ratio(2 * tp, 2 * tp + fp + fn) };
 }
 
 function renderMethodSummary(prefix, decisions) {
-  const summary = comparisonSummary(decisions, prefix);
-  const systems = decisions.length;
-  const correct = summary.tp + summary.tn;
-  $(`${prefix}-systems`).textContent = systems;
-  $(`${prefix}-real-planets`).textContent = `${summary.tp + summary.fn} positifs réels`;
-  $(`${prefix}-true-positive`).textContent = summary.tp;
-  $(`${prefix}-false-positive`).textContent = summary.fp;
-  $(`${prefix}-false-negative`).textContent = summary.fn;
-  $(`${prefix}-accuracy-count`).textContent = correct;
-  $(`${prefix}-accuracy-rate`).textContent = `${percent(ratio(correct, systems))} du total`;
+  const counts = confusionCounts(decisions, (row) => row.real_positive, (row) => row[`${prefix}_detected`]);
+  const { precision, recall, f1 } = detectionScores(counts);
+  $(`${prefix}-systems`).textContent = number(decisions.length, 0);
+  $(`${prefix}-real-planets`).textContent = `${counts.tp + counts.fn} positifs réels`;
+  $(`${prefix}-true-positive`).textContent = counts.tp;
+  $(`${prefix}-false-positive`).textContent = counts.fp;
+  $(`${prefix}-false-negative`).textContent = counts.fn;
+  $(`${prefix}-f1`).textContent = percent(f1);
+  $(`${prefix}-precision`).textContent = `Précision : ${Number.isFinite(precision) ? percent(precision) : "aucune alerte"}`;
+  $(`${prefix}-recall`).textContent = `Rappel : ${percent(recall)}`;
 }
 
 function withCalibratedThreshold(decisions, comparison, threshold) {
@@ -119,16 +110,14 @@ function render() {
   const scoreField = metadata.score_field || "sde";
   const comparison = metadata.bls_comparison;
   const officialThreshold = threshold * comparison.official_threshold;
-  const c = classify(results, officialThreshold, metadata.positive_label, scoreField);
+  const c = confusionCounts(results, (row) => row.label === metadata.positive_label, (row) => row[scoreField] >= officialThreshold);
   $("threshold-value").textContent = number(threshold, 2);
   const decisions = comparison.decisions || [];
   const thresholdDecisions = withCalibratedThreshold(decisions, comparison, threshold);
   renderMethodSummary("project", thresholdDecisions);
   renderMethodSummary("official", thresholdDecisions);
   [["tp", c.tp], ["fp", c.fp], ["tn", c.tn], ["fn", c.fn]].forEach(([key, value]) => $(`matrix-${key}`).textContent = value);
-  setScore("precision", ratio(c.tp, c.tp + c.fp));
-  setScore("recall", ratio(c.tp, c.tp + c.fn));
-  setScore("specificity", ratio(c.tn, c.tn + c.fp));
+  Object.entries(detectionScores(c)).forEach(([name, value]) => $(name).textContent = percent(value));
   renderTable(results, metadata.positive_label, { decisions: thresholdDecisions });
   drawChart(results, officialThreshold, metadata.positive_label, scoreField);
 }
@@ -139,13 +128,21 @@ async function load() {
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
     state.data = await response.json();
     const { metadata, results } = state.data;
-    const scoreField = metadata.score_field || "sde";
-    state.threshold = 1;
     $("threshold").value = state.threshold;
-    $("dataset-name").textContent = metadata.dataset;
+    const positives = results.filter((row) => row.label === metadata.positive_label).length;
+    const isTest = metadata.evaluation_split === "test";
+    $("dataset-name").textContent = `${isTest ? "Test : " : ""}${number(results.length, 0)} systèmes · ${number(positives, 0)} confirmés`;
     $("status-dot").classList.add("ready");
-    $("analysis-meta").textContent = `${metadata.bls_comparison?.systems || 0} systèmes communs`;
-    $("generated-at").textContent = `Analyse du ${new Date(metadata.generated_at).toLocaleString("fr-FR")}`;
+    const common = metadata.bls_comparison.decisions;
+    const commonPositives = common.filter((row) => row.real_positive).length;
+    $("analysis-meta").textContent = `${number(common.length, 0)} systèmes communs`;
+    $("comparison-scope").textContent = isTest
+      ? `Jeu complet : ${number(metadata.benchmark_systems, 0)} systèmes, dont ${number(metadata.benchmark_positives, 0)} confirmés. Les deux méthodes sont comparées sur le même test : ${number(common.length, 0)} systèmes, dont ${number(commonPositives, 0)} confirmés.`
+      : `Comparaison sur ${number(common.length, 0)} systèmes communs, dont ${number(commonPositives, 0)} confirmés.`;
+    if (isTest) {
+      $("threshold-guide").textContent = `1,00 correspond au seuil choisi sur ${number(metadata.validation_systems, 0)} autres systèmes (validation). Le curseur permet d’explorer, pas de choisir un seuil d’évaluation sur le test.`;
+    }
+    $("generated-at").textContent = `Scores du ${new Date(metadata.generated_at).toLocaleDateString("fr-FR")}`;
     render();
   } catch (error) {
     $("status-dot").classList.add("error");

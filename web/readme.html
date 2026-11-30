@@ -92,13 +92,12 @@
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-  <link rel="stylesheet" href="styles.css?v=1796037055301" />
+  <link rel="stylesheet" href="styles.css?v=1796061032448" />
 </head>
 <body class="documentation">
-  <nav><a href="index.html?v=1796037055301">Accueil</a></nav>
-<h1
-id="emiletipe--détecter-des-exoplanètes-dans-les-données-de-kepler">EmileTipe
-— détecter des exoplanètes dans les données de Kepler</h1>
+  <nav><a href="index.html?v=1796061032448">Accueil</a></nav>
+<h1 id="détecter-des-exoplanètes-dans-les-données-de-kepler">Détecter
+des exoplanètes dans les données de Kepler</h1>
 <p>Le but du projet est de comparer deux méthodes de détection :</p>
 <ol type="1">
 <li>le Box Least Squares (BLS), méthode classique conçue spécialement
@@ -227,8 +226,8 @@ Certaines planètes ne produisent pas un signal visible</h3>
 les datasets depuis les données NASA</h2>
 <p>Le même code construit deux datasets séparés :</p>
 <ul>
-<li><code>kepler_3000</code>, utilisé uniquement pour comparer les
-méthodes sur 3 000 étoiles ;</li>
+<li><code>kepler_3000</code>, utilisé pour comparer les méthodes sur 3
+000 étoiles ;</li>
 <li><code>kepler_training</code>, utilisé pour entraîner et valider le
 réseau de neurones sur 3 000 autres étoiles.</li>
 </ul>
@@ -355,8 +354,7 @@ neuf chiffres, avec des zéros à gauche si nécessaire. Dans le nom du
 fichier, le code après le tiret identifie la période d'observation et
 <code>llc</code> indique une courbe de lumière à cadence longue.</p>
 <h2 id="3-prétraitement-dune-courbe">3. Prétraitement d'une courbe</h2>
-<p>Le prétraitement commence avec les fichiers FITS déjà téléchargés. Il
-ne construit pas le dataset et ne télécharge rien.</p>
+<p>Le prétraitement utilisent les fichiers FITS déjà téléchargés.</p>
 <p>Kepler a déjà corrigé dans <code>PDCSAP_FLUX</code> plusieurs effets
 provoqués par l'instrument et le satellite. Le projet part de ce flux
 corrigé, pas du signal électrique totalement brut du détecteur.</p>
@@ -399,7 +397,7 @@ choix peut aussi atténuer une vraie baisse très profonde.</li>
 <p>Chaque méthode peut lire la courbe d'une étoile avec <a
 href="https://github.com/tcrouzet/EmileTipe/blob/main/script/dataset/read_curves.py"><code>read_prepared_curve</code></a>.
 Cette fonction renvoie les dates des mesures et le flux préparé à chaque
-date, sans chercher de transit. Les <a href="curves.html?v=1796037055301">deux
+date, sans chercher de transit. Les <a href="curves.html?v=1796061032448">deux
 courbes d'exemple</a> sont aussi disponibles en CSV.</p>
 <p>Le chemin complet suivi par le programme est donc :</p>
 <pre class="text"><code>fichiers FITS déjà téléchargés
@@ -416,7 +414,7 @@ BLS avec MyBLS, puis Astropy</h2>
 <code>script/bls/mybls/</code>. Il reçoit uniquement les dates et le
 flux préparé décrits à la section 3. Il cherche un motif qui ressemble à
 une boîte :</p>
-<pre class="text"><code>flux normal ─────────┐       ┌─────────
+<pre class="text"><code>flux normal ────────┐       ┌─────────
                     │       │
 flux en transit     └───────┘</code></pre>
 <p>Le modèle est volontairement simple. Un vrai transit possède des
@@ -430,9 +428,9 @@ transits. Chaque transit peut ne durer que quelques heures. Sur le
 graphique complet, ces petites baisses sont noyées parmi des milliers de
 points.</p>
 <p>L'idée est donc de tester une période <code>P</code>, puis de
-superposer mentalement tous les intervalles de longueur <code>P</code>.
-Si <code>P</code> est correcte, les transits se placent les uns
-au-dessus des autres. Si <code>P</code> est incorrecte, les baisses se
+superposer tous les intervalles de longueur <code>P</code>. Si
+<code>P</code> est correcte, les transits se placent les uns au-dessus
+des autres. Si <code>P</code> est incorrecte, les baisses se
 répartissent à des phases différentes et ne forment pas de motif
 stable.</p>
 <h3 id="43-calcul-de-la-phase">4.3 Calcul de la phase</h3>
@@ -470,7 +468,7 @@ donnant le meilleur signal devient le candidat principal du système.</p>
 <p>Le code est séparé selon son rôle :</p>
 <pre class="text"><code>script/bls/
 ├── mybls/           implémentation pédagogique écrite dans ce projet
-└── astropy/          appel à la bibliothèque scientifique Astropy</code></pre>
+└── astropy/         appel à la bibliothèque scientifique Astropy</code></pre>
 <p>La section 3 décrit la préparation dans <code>script/dataset/</code>.
 Les sections 4.3 à 4.9 expliquent les fonctions de <code>mybls/</code>.
 Astropy est expliqué ensuite, après que le calcul simple a été
@@ -1046,29 +1044,26 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb33-1"><a href=
 être modifié ainsi :</p>
 <div class="sourceCode" id="cb34"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb34-1"><a href="#cb34-1" aria-hidden="true" tabindex="-1"></a><span class="va">DATA_WORKERS</span><span class="op">=</span>8 <span class="ex">./data_training.sh</span></span></code></pre></div>
-<h3 id="83-calibrer-et-évaluer-mybls">8.3 Calibrer et évaluer MyBLS</h3>
+<h3 id="83-calculer-les-scores-mybls">8.3 Calculer les scores MyBLS</h3>
 <div class="sourceCode" id="cb35"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_mybls <span class="at">--split</span> train <span class="dt">\</span></span>
-<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-mybls-calibration.json</span>
-<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.calibrate data/bls-mybls-calibration.json</span>
-<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_mybls <span class="at">--split</span> validation <span class="dt">\</span></span>
-<span id="cb35-5"><a href="#cb35-5" aria-hidden="true" tabindex="-1"></a>  <span class="at">--threshold</span> SEUIL <span class="at">--output</span> data/bls-mybls-validation-sample.json</span></code></pre></div>
-<p>La deuxième commande affiche la valeur <code>threshold</code> à
-utiliser à la place de <code>SEUIL</code> dans la troisième.</p>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb35-1"><a href="#cb35-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_mybls <span class="at">--split</span> validation <span class="dt">\</span></span>
+<span id="cb35-2"><a href="#cb35-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-mybls-validation.json</span>
+<span id="cb35-3"><a href="#cb35-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_mybls <span class="at">--split</span> test <span class="dt">\</span></span>
+<span id="cb35-4"><a href="#cb35-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-mybls-test.json</span></code></pre></div>
 <h3 id="84-calculer-les-scores-astropy">8.4 Calculer les scores
 Astropy</h3>
 <div class="sourceCode" id="cb36"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_fits <span class="at">--split</span> train <span class="at">--engine</span> official <span class="dt">\</span></span>
-<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--threshold</span> 162.8 <span class="at">--output</span> data/bls-official-train.json</span>
-<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_fits <span class="at">--split</span> validation <span class="at">--engine</span> official <span class="dt">\</span></span>
-<span id="cb36-4"><a href="#cb36-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--threshold</span> 162.8 <span class="at">--output</span> data/bls-official-validation.json</span>
-<span id="cb36-5"><a href="#cb36-5" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_fits <span class="at">--split</span> test <span class="at">--engine</span> official <span class="dt">\</span></span>
-<span id="cb36-6"><a href="#cb36-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">--threshold</span> 162.8 <span class="at">--output</span> data/bls-official-test.json</span></code></pre></div>
-<h3 id="85-refaire-la-validation-croisée-et-le-dashboard">8.5 Refaire la
-validation croisée et le dashboard</h3>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb36-1"><a href="#cb36-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_fits <span class="at">--split</span> validation <span class="dt">\</span></span>
+<span id="cb36-2"><a href="#cb36-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-official-validation.json</span>
+<span id="cb36-3"><a href="#cb36-3" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_fits <span class="at">--split</span> test <span class="dt">\</span></span>
+<span id="cb36-4"><a href="#cb36-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-official-test.json</span></code></pre></div>
+<h3 id="85-régénérer-le-dashboard">8.5 Régénérer le dashboard</h3>
 <div class="sourceCode" id="cb37"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.cross_validate_official_bls</span>
-<span id="cb37-2"><a href="#cb37-2" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> script/export_official_dashboard.py</span></code></pre></div>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb37-1"><a href="#cb37-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./webgen.sh</span></span></code></pre></div>
+<p>Le dashboard choisit un seuil par méthode sur la validation en
+maximisant le F1. Il applique ensuite ces seuils aux mêmes 450 étoiles
+du test, dont quatre confirmées. Le curseur permet d’explorer ce test ;
+il ne sert pas à régler le seuil retenu pour la comparaison.</p>
 <h3 id="86-régénérer-la-figure-dexemple">8.6 Régénérer la figure
 d'exemple</h3>
 <div class="sourceCode" id="cb38"><pre
@@ -1084,7 +1079,7 @@ href="https://tcrouzet.github.io/EmileTipe/">GitHub Pages</a> lorsque
 <code>web/</code> change sur <code>main</code>.</p>
 <h3 id="88-exécuter-les-tests">8.8 Exécuter les tests</h3>
 <div class="sourceCode" id="cb40"><pre
-class="sourceCode bash"><code class="sourceCode bash"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> tests <span class="at">-v</span></span></code></pre></div>
+class="sourceCode bash"><code class="sourceCode bash"><span id="cb40-1"><a href="#cb40-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> tools/tests <span class="at">-v</span></span></code></pre></div>
 <hr />
 <h2 id="9-fichiers-importants">9. Fichiers importants</h2>
 <pre class="text"><code>data/kepler_3000/
@@ -1111,7 +1106,7 @@ script/
   plot_system_example.py       figure scientifique du README
 
 web/                           dashboard statique
-tests/                         tests automatisés
+tools/tests/                   tests automatisés
 slides/                        présentation générale</code></pre>
 <h2 id="glossaire-minimal">Glossaire minimal</h2>
 <table>

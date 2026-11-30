@@ -1,11 +1,50 @@
 import json
 import math
 import unittest
+from pathlib import Path
+from tempfile import TemporaryDirectory
 
-from script.export_official_dashboard import compare_decisions, json_safe
+from script.dataset.common import manifest_digest
+from script.export_official_dashboard import compare_decisions, dashboard_data, json_safe
 
 
 class ExportOfficialDashboardTest(unittest.TestCase):
+    def test_calibrates_on_validation_and_rejects_stale_scores(self):
+        """Les scores du test ne règlent pas le seuil ; un ancien export est rejeté."""
+        with TemporaryDirectory() as directory:
+            root = Path(directory)
+            (root / "manifest.csv").write_text(
+                "kepid,label,split\n1,CONFIRMED,validation\n2,CONTROL,validation\n"
+                "3,CONFIRMED,test\n4,CONTROL,test\n", encoding="utf-8",
+            )
+            selection = manifest_digest(root)
+
+            def write_scores(method, split, first_id, scores):
+                """Écrit de petites partitions où changer le seuil sur le test fausserait le résultat."""
+                path = root / f"{method}-{split}.json"
+                path.write_text(json.dumps({
+                    "metadata": {"manifest_sha256": selection, "split": split, "generated_at": "2026-11-30T10:00:00+00:00"},
+                    "results": [{"kepid": first_id + offset, "label": 2 - offset, "score": score,
+                                 "period": 2, "duration": .1, "period_days": 2, "duration_days": .1}
+                                for offset, score in enumerate(scores)],
+                }), encoding="utf-8")
+                return path
+
+            official = [write_scores("official", "validation", 1, (30, 6)),
+                        write_scores("official", "test", 3, (25, 40))]
+            project = [write_scores("mybls", "validation", 1, (.3, .06)),
+                       write_scores("mybls", "test", 3, (.5, .1))]
+            result = dashboard_data(root, official, project)
+            comparison = result["metadata"]["bls_comparison"]
+            self.assertEqual((comparison["official_threshold"], comparison["project_threshold"]), (30, .3))
+            self.assertEqual([row["kepid"] for row in result["results"]], [3, 4])
+            self.assertEqual([row["detected"] for row in result["results"]], [False, True])
+            self.assertEqual([row["project_detected"] for row in comparison["decisions"]], [True, False])
+
+            (root / "manifest.csv").write_text((root / "manifest.csv").read_text() + "5,CONTROL,train\n")
+            with self.assertRaisesRegex(ValueError, "manifeste actuel"):
+                dashboard_data(root, official, project)
+
     def test_replaces_non_finite_numbers_with_json_null(self):
         payload = {"rows": [{"finite": 2.5, "infinite": math.inf, "missing": math.nan}]}
         encoded = json.dumps(json_safe(payload), allow_nan=False)

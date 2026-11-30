@@ -20,6 +20,8 @@ body {
 }
 
 main { width: min(1180px, calc(100% - 40px)); margin: auto; padding: 34px 0 28px; }
+.dashboard-nav { padding: 0 2px 12px; }
+.dashboard-nav a { color: var(--blue); }
 .hero { display: flex; align-items: flex-end; justify-content: space-between; gap: 32px; padding: 10px 2px 30px; }
 .brand { display: flex; align-items: center; gap: 10px; color: var(--muted); font-size: 14px; margin: 0 0 26px; }
 .brand-dots { display: grid; grid-template-columns: repeat(2, 6px); gap: 2px; }
@@ -28,7 +30,7 @@ main { width: min(1180px, calc(100% - 40px)); margin: auto; padding: 34px 0 28px
 h1 { margin: 0; font-size: clamp(32px, 5vw, 48px); line-height: 1.08; font-weight: 500; letter-spacing: -.025em; }
 .lede { margin: 12px 0 0; color: var(--muted); font-size: 16px; }
 .dataset-state { display: flex; align-items: center; gap: 12px; min-width: 220px; padding-bottom: 4px; }
-.dataset-state small { display: block; margin-bottom: 4px; color: var(--muted); font-size: 10px; letter-spacing: .08em; }
+.dataset-state small { display: block; margin: 4px 0; color: var(--muted); font-size: 10px; letter-spacing: .08em; }
 .dataset-state strong { font-size: 13px; font-weight: 500; }
 .status-dot { width: 9px; height: 9px; border-radius: 50%; background: var(--yellow); }
 .status-dot.ready { background: var(--green); }.status-dot.error { background: var(--red); }
@@ -63,7 +65,6 @@ input[type="range"] { width: 100%; accent-color: var(--blue); cursor: pointer; }
 .matrix-cell strong { display: block; font-size: 28px; font-weight: 500; }.matrix-cell span { color: var(--muted); font-size: 11px; }
 .scores-panel h2 { margin-bottom: 22px; }
 .score { margin-top: 20px; }.score > div:first-child { display: flex; justify-content: space-between; font-size: 13px; }.score strong { color: var(--blue); font-weight: 500; }.score small { color: var(--muted); font-size: 10px; }
-.track { display: none; }
 .chart-panel { margin-bottom: 12px; } canvas { display: block; width: 100%; margin-top: 18px; }
 .meta { color: var(--muted); font-size: 11px; text-align: right; }
 .table-scroll { overflow-x: auto; margin-top: 18px; }

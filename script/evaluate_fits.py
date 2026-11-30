@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Evalue le BLS sur les FITS du dataset Kepler commun."""
+"""Évalue le BLS Astropy sur les courbes préparées du jeu Kepler."""
 
 from __future__ import annotations
 
@@ -14,24 +14,19 @@ from pathlib import Path
 
 from script import config
 from script.bls.astropy.official import official_box_least_squares
-from script.bls.mybls.classic import box_least_squares
-from script.dataset.common import BENCHMARK_DIR, read_csv
+from script.dataset.common import BENCHMARK_DIR, manifest_digest, read_csv
 from script.dataset.read_curves import read_prepared_curve
 from script.metrics import matrix_from_decisions
 
 
-def _analyse(task: tuple[str, int, str, str, int, str, str, float | None]) -> dict:
-    """Analyse une étoile avec le BLS choisi et conserve ses paramètres connus pour la comparaison."""
-    dataset_dir_raw, kepid, label, periods_raw, periods, names, engine, threshold = task
+def _analyse(task: tuple[str, int, str, str, int, str, float | None]) -> dict:
+    """Analyse une étoile avec Astropy et garde les paramètres connus pour la comparaison."""
+    dataset_dir_raw, kepid, label, periods_raw, periods, names, threshold = task
     started = time.perf_counter()
     times, flux = read_prepared_curve(Path(dataset_dir_raw), kepid)
     # Les paramètres du catalogue ne sont jamais fournis au moteur de recherche.
-    if engine == "official":
-        result = official_box_least_squares(times, flux, n_periods=periods, prepared=True)
-        score = result.vetted_score
-    else:
-        result = box_least_squares(flux, times_days=times, n_periods=periods, prepared=True)
-        score = result.sde
+    result = official_box_least_squares(times, flux, n_periods=periods, prepared=True)
+    score = result.vetted_score
     return {
         "kepid": kepid,
         "label": config.POSITIVE_LABEL if label == "CONFIRMED" else config.NEGATIVE_LABEL,
@@ -67,7 +62,6 @@ def main() -> int:
     parser.add_argument("--split", choices=("train", "validation", "test"), default="validation")
     parser.add_argument("--positive-limit", type=int)
     parser.add_argument("--negative-limit", type=int)
-    parser.add_argument("--engine", choices=("official", "custom"), default="official")
     parser.add_argument("--periods", type=int, default=config.OFFICIAL_BLS_PERIODS)
     parser.add_argument("--threshold", type=float)
     parser.add_argument("--workers", type=int, default=min(8, os.cpu_count() or 1))
@@ -78,6 +72,7 @@ def main() -> int:
     if args.periods < 2 or args.workers < 1:
         parser.error("--periods doit valoir au moins 2 et --workers au moins 1")
 
+    selection = manifest_digest(args.dataset_dir)
     rows = select_rows(
         args.dataset_dir, args.split, args.positive_limit, args.negative_limit
     )
@@ -89,7 +84,6 @@ def main() -> int:
             row["periods_days"],
             args.periods,
             row["confirmed_planet_names"],
-            args.engine,
             args.threshold,
         )
         for row in rows
@@ -104,6 +98,8 @@ def main() -> int:
                 print(f"{completed}/{len(tasks)} systemes", flush=True)
     # Les calculs finissent dans un ordre variable ; le résultat, lui, reste trié par étoile.
     results.sort(key=lambda item: item["kepid"])
+    if manifest_digest(args.dataset_dir) != selection:
+        parser.exit(2, "Le manifeste a changé pendant le calcul. Aucun résultat écrit.\n")
 
     matrix = matrix_from_decisions(
         (item["label"] == config.POSITIVE_LABEL, item["detected"]) for item in results
@@ -111,11 +107,13 @@ def main() -> int:
     payload = {
         "metadata": {
             "dataset": args.dataset_dir.name,
+            "manifest_sha256": selection,
             "split": args.split,
             "generated_at": datetime.now(timezone.utc).isoformat(),
             "systems": len(results),
             "periods_tested": args.periods,
-            "engine": args.engine,
+            "engine": "official",
+            "score_field": "score",
             "threshold": args.threshold,
             "elapsed_seconds": time.perf_counter() - started,
         },

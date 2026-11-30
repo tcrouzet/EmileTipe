@@ -1,4 +1,4 @@
-# EmileTipe — détecter des exoplanètes dans les données de Kepler
+# Détecter des exoplanètes dans les données de Kepler
 
 Le but du projet est de comparer deux méthodes de détection :
 
@@ -196,7 +196,7 @@ Le nom du sous-dossier est l'identifiant `kepid` écrit sur neuf chiffres, avec 
 
 ## 3. Prétraitement d'une courbe
 
-Le prétraitement commence avec les fichiers FITS déjà téléchargés. Il ne construit pas le dataset et ne télécharge rien.
+Le prétraitement utilisent les fichiers FITS déjà téléchargés.
 
 Kepler a déjà corrigé dans `PDCSAP_FLUX` plusieurs effets provoqués par l'instrument et le satellite. Le projet part de ce flux corrigé, pas du signal électrique totalement brut du détecteur.
 
@@ -233,7 +233,7 @@ courbe préparée dans un csv par étoile : dates et flux, que les méthodes peu
 MyBLS est le BLS pédagogique écrit dans `script/bls/mybls/`. Il reçoit uniquement les dates et le flux préparé décrits à la section 3. Il cherche un motif qui ressemble à une boîte :
 
 ```text
-flux normal ─────────┐       ┌─────────
+flux normal ────────┐       ┌─────────
                     │       │
 flux en transit     └───────┘
 ```
@@ -244,7 +244,7 @@ Le modèle est volontairement simple. Un vrai transit possède des bords arrondi
 
 Une période de 10 jours observée pendant 270 jours produit environ 27 transits. Chaque transit peut ne durer que quelques heures. Sur le graphique complet, ces petites baisses sont noyées parmi des milliers de points.
 
-L'idée est donc de tester une période `P`, puis de superposer mentalement tous les intervalles de longueur `P`. Si `P` est correcte, les transits se placent les uns au-dessus des autres. Si `P` est incorrecte, les baisses se répartissent à des phases différentes et ne forment pas de motif stable.
+L'idée est donc de tester une période `P`, puis de superposer tous les intervalles de longueur `P`. Si `P` est correcte, les transits se placent les uns au-dessus des autres. Si `P` est incorrecte, les baisses se répartissent à des phases différentes et ne forment pas de motif stable.
 
 ### 4.3 Calcul de la phase
 
@@ -290,7 +290,7 @@ Le code est séparé selon son rôle :
 ```text
 script/bls/
 ├── mybls/           implémentation pédagogique écrite dans ce projet
-└── astropy/          appel à la bibliothèque scientifique Astropy
+└── astropy/         appel à la bibliothèque scientifique Astropy
 ```
 
 La section 3 décrit la préparation dans `script/dataset/`. Les sections 4.3 à 4.9 expliquent les fonctions de `mybls/`. Astropy est expliqué ensuite, après que le calcul simple a été entièrement déroulé.
@@ -711,35 +711,31 @@ Le nombre de téléchargements simultanés vaut 4 par défaut et peut être modi
 DATA_WORKERS=8 ./data_training.sh
 ```
 
-### 8.3 Calibrer et évaluer MyBLS
+### 8.3 Calculer les scores MyBLS
 
 ```bash
-./python.sh -m script.evaluate_mybls --split train \
-  --output data/bls-mybls-calibration.json
-./python.sh -m script.calibrate data/bls-mybls-calibration.json
 ./python.sh -m script.evaluate_mybls --split validation \
-  --threshold SEUIL --output data/bls-mybls-validation-sample.json
+  --output data/bls-mybls-validation.json
+./python.sh -m script.evaluate_mybls --split test \
+  --output data/bls-mybls-test.json
 ```
-
-La deuxième commande affiche la valeur `threshold` à utiliser à la place de `SEUIL` dans la troisième.
 
 ### 8.4 Calculer les scores Astropy
 
 ```bash
-./python.sh -m script.evaluate_fits --split train --engine official \
-  --threshold 162.8 --output data/bls-official-train.json
-./python.sh -m script.evaluate_fits --split validation --engine official \
-  --threshold 162.8 --output data/bls-official-validation.json
-./python.sh -m script.evaluate_fits --split test --engine official \
-  --threshold 162.8 --output data/bls-official-test.json
+./python.sh -m script.evaluate_fits --split validation \
+  --output data/bls-official-validation.json
+./python.sh -m script.evaluate_fits --split test \
+  --output data/bls-official-test.json
 ```
 
-### 8.5 Refaire la validation croisée et le dashboard
+### 8.5 Régénérer le dashboard
 
 ```bash
-./python.sh -m script.cross_validate_official_bls
-./python.sh script/export_official_dashboard.py
+./webgen.sh
 ```
+
+Le dashboard choisit un seuil par méthode sur la validation en maximisant le F1. Il applique ensuite ces seuils aux mêmes 450 étoiles du test, dont quatre confirmées. Le curseur permet d’explorer ce test ; il ne sert pas à régler le seuil retenu pour la comparaison.
 
 ### 8.6 Régénérer la figure d'exemple
 
@@ -758,7 +754,7 @@ Puis ouvrir <http://localhost:8000>. La version publique est déployée automati
 ### 8.8 Exécuter les tests
 
 ```bash
-./python.sh -m unittest discover -s tests -v
+./python.sh -m unittest discover -s tools/tests -v
 ```
 
 ---
@@ -790,7 +786,7 @@ script/
   plot_system_example.py       figure scientifique du README
 
 web/                           dashboard statique
-tests/                         tests automatisés
+tools/tests/                   tests automatisés
 slides/                        présentation générale
 ```
 

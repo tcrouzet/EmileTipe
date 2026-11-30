@@ -1,6 +1,7 @@
 """Configuration des jeux Kepler, lecture et écriture CSV, et accès HTTP."""
 
 import csv
+import hashlib
 import ssl
 import urllib.request
 from dataclasses import dataclass
@@ -56,6 +57,11 @@ def read_csv(path: Path) -> list[dict[str, str]]:
     """Lit un CSV local : chaque ligne devient un dictionnaire de colonnes."""
     with path.open(newline="", encoding="utf-8") as stream:
         return list(csv.DictReader(stream))
+
+
+def manifest_digest(dataset_dir: Path) -> str:
+    """Identifie la sélection des étoiles et de leurs quarters utilisée pour un calcul."""
+    return hashlib.sha256((dataset_dir / "manifest.csv").read_bytes()).hexdigest()
 
 
 def parse_quarters(value: str) -> tuple[int, int, int]:

@@ -17,10 +17,10 @@ def main() -> int:
     args = parser.parse_args()
     try:
         payload = json.loads(args.results.read_text(encoding="utf-8"))
-        # Le score s'appelle sde dans le BLS classique, mais le fichier peut en indiquer un autre.
+        # Les exports Kepler utilisent « score », sauf indication contraire dans leurs métadonnées.
         threshold, matrix = best_f1_threshold(
             payload["results"],
-            score_field=payload["metadata"].get("score_field", "sde"),
+            score_field=payload["metadata"].get("score_field", "score"),
             positive_label=payload["metadata"].get("positive_label", 2),
         )
     except (OSError, ValueError, KeyError, json.JSONDecodeError) as error:
