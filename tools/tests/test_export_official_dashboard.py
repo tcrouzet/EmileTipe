@@ -4,18 +4,26 @@ import unittest
 from pathlib import Path
 from tempfile import TemporaryDirectory
 
-from script.dataset.common import manifest_digest
+from script.bls.scoring import VETTING_METHOD
+from script.dataset.common import DATASET_PROFILES, manifest_digest
 from script.export_official_dashboard import compare_decisions, dashboard_data, json_safe
 
 
 class ExportOfficialDashboardTest(unittest.TestCase):
+    def test_complete_benchmark_has_one_percent_confirmed(self):
+        """Le jeu complet contient 30 confirmées et 2 970 témoins."""
+        splits = DATASET_PROFILES["benchmark"].class_splits
+        self.assertEqual(sum(splits["CONFIRMED"].values()), 30)
+        self.assertEqual(sum(splits["CONTROL"].values()), 2970)
+
     def test_calibrates_on_validation_and_rejects_stale_scores(self):
-        """Les scores du test ne règlent pas le seuil ; un ancien export est rejeté."""
+        """Les trois partitions s'affichent, mais seule la validation fixe les seuils."""
         with TemporaryDirectory() as directory:
             root = Path(directory)
             (root / "manifest.csv").write_text(
                 "kepid,label,split\n1,CONFIRMED,validation\n2,CONTROL,validation\n"
-                "3,CONFIRMED,test\n4,CONTROL,test\n", encoding="utf-8",
+                "3,CONTROL,validation\n4,CONTROL,validation\n5,CONFIRMED,validation\n"
+                "6,CONFIRMED,test\n7,CONTROL,test\n8,CONFIRMED,train\n9,CONTROL,train\n", encoding="utf-8",
             )
             selection = manifest_digest(root)
 
@@ -23,25 +31,38 @@ class ExportOfficialDashboardTest(unittest.TestCase):
                 """Écrit de petites partitions où changer le seuil sur le test fausserait le résultat."""
                 path = root / f"{method}-{split}.json"
                 path.write_text(json.dumps({
-                    "metadata": {"manifest_sha256": selection, "split": split, "generated_at": "2026-11-30T10:00:00+00:00"},
-                    "results": [{"kepid": first_id + offset, "label": 2 - offset, "score": score,
+                    "metadata": {"manifest_sha256": selection, "split": split, "generated_at": "2026-11-30T10:00:00+00:00",
+                                 "score_method": VETTING_METHOD},
+                    "results": [{"kepid": first_id + offset, "label": label, "score": score,
                                  "period": 2, "duration": .1, "period_days": 2, "duration_days": .1}
-                                for offset, score in enumerate(scores)],
+                                for offset, (label, score) in enumerate(scores)],
                 }), encoding="utf-8")
                 return path
 
-            official = [write_scores("official", "validation", 1, (30, 6)),
-                        write_scores("official", "test", 3, (25, 40))]
-            project = [write_scores("mybls", "validation", 1, (.3, .06)),
-                       write_scores("mybls", "test", 3, (.5, .1))]
+            official = [write_scores("official", "train", 8, [(2, 4), (1, 100)]),
+                        write_scores("official", "validation", 1, [(2, 30), (1, 20), (1, 15), (1, 12), (2, 10)]),
+                        write_scores("official", "test", 6, [(2, 9), (1, 40)])]
+            project = [write_scores("mybls", "train", 8, [(2, .8), (1, .7)]),
+                       write_scores("mybls", "validation", 1, [(2, .3), (1, .06), (1, .05), (1, .04), (2, .03)]),
+                       write_scores("mybls", "test", 6, [(2, .5), (1, .1)])]
             result = dashboard_data(root, official, project)
             comparison = result["metadata"]["bls_comparison"]
             self.assertEqual((comparison["official_threshold"], comparison["project_threshold"]), (30, .3))
-            self.assertEqual([row["kepid"] for row in result["results"]], [3, 4])
-            self.assertEqual([row["detected"] for row in result["results"]], [False, True])
-            self.assertEqual([row["project_detected"] for row in comparison["decisions"]], [True, False])
+            self.assertEqual((comparison["official_f1_threshold"], comparison["project_f1_threshold"]), (4, .3))
+            self.assertEqual([row["kepid"] for row in result["results"]], list(range(1, 10)))
+            self.assertEqual([row["detected"] for row in result["results"][5:]], [False, True, False, True])
+            self.assertEqual([row["project_detected"] for row in comparison["decisions"][5:]], [True, False, True, True])
 
-            (root / "manifest.csv").write_text((root / "manifest.csv").read_text() + "5,CONTROL,train\n")
+            for path in (official[2], project[2]):
+                original = path.read_text()
+                stale = json.loads(original)
+                del stale["metadata"]["score_method"]
+                path.write_text(json.dumps(stale), encoding="utf-8")
+                with self.assertRaisesRegex(ValueError, "même score de transit"):
+                    dashboard_data(root, official, project)
+                path.write_text(original, encoding="utf-8")
+
+            (root / "manifest.csv").write_text((root / "manifest.csv").read_text() + "10,CONTROL,train\n")
             with self.assertRaisesRegex(ValueError, "manifeste actuel"):
                 dashboard_data(root, official, project)
 

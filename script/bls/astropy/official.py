@@ -10,6 +10,7 @@ import numpy as np
 from astropy.timeseries import BoxLeastSquares
 
 from script import config
+from script.bls.scoring import vetted_transit_score
 from script.dataset.preprocessing import preprocess_flux
 
 
@@ -121,10 +122,7 @@ def official_box_least_squares(
     duration_fraction = best.duration_days / best.period_days
     return replace(
         best,
-        # Un écart négatif favorise la boîte face à une oscillation ; on privilégie les creux courts.
-        vetted_score=math.sqrt(
-            max(0.0, -harmonic_delta) / max(duration_fraction, 1e-12)
-        ),
+        vetted_score=vetted_transit_score(stats, duration_fraction),
         duration_fraction=duration_fraction,
         odd_even_sigma=(
             abs(odd_depth - even_depth) / odd_even_error

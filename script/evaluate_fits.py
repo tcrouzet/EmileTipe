@@ -14,6 +14,7 @@ from pathlib import Path
 
 from script import config
 from script.bls.astropy.official import official_box_least_squares
+from script.bls.scoring import VETTING_METHOD
 from script.dataset.common import BENCHMARK_DIR, manifest_digest, read_csv
 from script.dataset.read_curves import read_prepared_curve
 from script.metrics import matrix_from_decisions
@@ -114,6 +115,7 @@ def main() -> int:
             "periods_tested": args.periods,
             "engine": "official",
             "score_field": "score",
+            "score_method": VETTING_METHOD,
             "threshold": args.threshold,
             "elapsed_seconds": time.perf_counter() - started,
         },

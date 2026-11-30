@@ -13,7 +13,8 @@ from datetime import datetime, timezone
 from pathlib import Path
 
 from script import config
-from script.bls.mybls.search import box_least_squares, constant_error, period_grid
+from script.bls.mybls.search import box_least_squares, period_grid
+from script.bls.scoring import VETTING_METHOD, score_candidate
 from script.dataset.common import BENCHMARK_DIR, manifest_digest
 from script.dataset.read_curves import read_prepared_curve
 from script.evaluate_fits import select_rows
@@ -28,8 +29,7 @@ def analyse(row: dict[str, str], threshold: float | None) -> dict:
     kepid = int(row["kepid"])
     times, flux = read_prepared_curve(BENCHMARK_DIR, kepid)
     result = box_least_squares(times, flux, PERIODS, durations=(0.08, 0.20, 0.50), phase_steps=100)
-    # Part de l'erreur du modèle constant que le modèle en boîte explique.
-    score = result.power / max(constant_error(flux), 1e-30)
+    score = score_candidate(times, flux, result.period, result.duration, result.transit_time)
     return {
         "kepid": kepid,
         "label": config.POSITIVE_LABEL if row["label"] == "CONFIRMED" else config.NEGATIVE_LABEL,
@@ -76,6 +76,7 @@ def main() -> int:
             "phase_steps": 100,
             "threshold": args.threshold,
             "score_field": "score",
+            "score_method": VETTING_METHOD,
             "elapsed_seconds": time.perf_counter() - started,
         },
         "results": results,

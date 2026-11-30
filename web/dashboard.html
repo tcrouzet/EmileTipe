@@ -5,11 +5,11 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
   <title>EmileType — Résultats BLS</title>
-  <link rel="stylesheet" href="styles.css?v=1796061032448">
+  <link rel="stylesheet" href="styles.css?v=1796070057241">
 </head>
 <body>
   <main>
-    <nav class="dashboard-nav" aria-label="Navigation"><a href="index.html?v=1796061032448">Accueil</a></nav>
+    <nav class="dashboard-nav" aria-label="Navigation"><a href="index.html?v=1796070057241">Accueil</a></nav>
     <header class="hero">
       <div>
         <p class="brand"><span class="brand-dots"><i></i><i></i><i></i><i></i></span> EmileType</p>
@@ -18,88 +18,91 @@
       </div>
       <div class="dataset-state">
         <span id="status-dot" class="status-dot"></span>
-        <div><small>SCORES PUBLIÉS</small><strong id="dataset-name">Chargement…</strong><small id="generated-at"></small></div>
+        <small id="generated-at"></small>
       </div>
     </header>
 
-    <section class="controls panel" aria-label="Réglage du seuil étalonné">
-      <div>
-        <p class="section-label">Seuil commun</p>
-        <h2>Score étalonné ≥ <output id="threshold-value">1,00</output></h2>
-      </div>
-      <input id="threshold" type="range" min="0.25" max="2" step="0.05" value="1" aria-label="Seuil commun des scores étalonnés">
-      <p class="hint" id="threshold-guide">1,00 correspond au seuil calibré propre à chaque méthode.</p>
-    </section>
-
     <section class="method-summaries" aria-label="Synthèse des deux méthodes">
-      <p class="hint" id="comparison-scope"></p>
+      <p id="dataset-name" aria-live="polite">Chargement…</p>
+      <p class="hint" id="threshold-help">Les deux méthodes utilisent la même note : elle vérifie la forme des creux et leur répétition. Chaque curseur démarre au meilleur F1 de sa méthode.</p>
       <article class="panel method-summary">
         <h2>MyBLS</h2>
+        <div class="method-threshold">
+          <div><label for="project-threshold">Seuil MyBLS :</label> <output id="project-threshold-value" for="project-threshold">—</output></div>
+          <input id="project-threshold" type="range" min="0" step="any" aria-describedby="threshold-help" disabled>
+        </div>
         <div class="metrics">
-          <div class="metric metric-main"><span>Systèmes analysés</span><strong id="project-systems">—</strong><small id="project-real-planets">— positifs réels</small></div>
-          <div class="metric metric-good"><span>Détections justes</span><strong id="project-true-positive">—</strong><small>vrais positifs</small></div>
-          <div class="metric metric-warn"><span>Fausses alertes</span><strong id="project-false-positive">—</strong><small>faux positifs</small></div>
-          <div class="metric metric-bad"><span>Transits manqués</span><strong id="project-false-negative">—</strong><small>faux négatifs</small></div>
+          <div class="metric metric-good"><span>Confirmées signalées</span><strong id="project-true-positive">—</strong></div>
+          <div class="metric metric-warn"><span>Fausses alertes</span><strong id="project-false-positive">—</strong></div>
+          <div class="metric metric-bad"><span>Confirmées manquées</span><strong id="project-false-negative">—</strong></div>
           <div class="metric"><span>Score F1</span><strong id="project-f1">—</strong><small id="project-precision">Précision : —</small><small id="project-recall">Rappel : —</small></div>
         </div>
       </article>
       <article class="panel method-summary">
         <h2>BLS Astropy</h2>
+        <div class="method-threshold">
+          <div><label for="official-threshold">Seuil Astropy :</label> <output id="official-threshold-value" for="official-threshold">—</output></div>
+          <input id="official-threshold" type="range" min="0" step="any" aria-describedby="threshold-help" disabled>
+        </div>
         <div class="metrics">
-          <div class="metric metric-main"><span>Systèmes analysés</span><strong id="official-systems">—</strong><small id="official-real-planets">— positifs réels</small></div>
-          <div class="metric metric-good"><span>Détections justes</span><strong id="official-true-positive">—</strong><small>vrais positifs</small></div>
-          <div class="metric metric-warn"><span>Fausses alertes</span><strong id="official-false-positive">—</strong><small>faux positifs</small></div>
-          <div class="metric metric-bad"><span>Transits manqués</span><strong id="official-false-negative">—</strong><small>faux négatifs</small></div>
+          <div class="metric metric-good"><span>Confirmées signalées</span><strong id="official-true-positive">—</strong></div>
+          <div class="metric metric-warn"><span>Fausses alertes</span><strong id="official-false-positive">—</strong></div>
+          <div class="metric metric-bad"><span>Confirmées manquées</span><strong id="official-false-negative">—</strong></div>
           <div class="metric"><span>Score F1</span><strong id="official-f1">—</strong><small id="official-precision">Précision : —</small><small id="official-recall">Rappel : —</small></div>
         </div>
       </article>
       <p class="hint">Le F1 combine la précision (part des alertes qui sont justes) et le rappel (part des systèmes confirmés qu’on retrouve). Si aucune planète n’est détectée, le F1 vaut zéro.</p>
     </section>
 
-    <section class="dashboard-grid">
+    <section class="dashboard-grid" aria-label="Matrices de confusion et qualité des détections">
       <article class="panel confusion-panel">
         <div class="panel-heading">
-          <div><p class="section-label">Systèmes affichés · Astropy</p><h2>Matrice de confusion</h2></div>
+          <div><p class="section-label">MyBLS</p><h2>Matrice de confusion</h2></div>
           <div class="legend"><span class="dot correct"></span> juste <span class="dot wrong"></span> erreur</div>
         </div>
-        <div class="matrix" role="table" aria-label="Matrice de confusion">
-          <div></div><div class="axis">BLS : exoplanète</div><div class="axis">BLS : aucune</div>
-          <div class="axis row-axis">Réalité : exoplanète</div>
-          <div class="matrix-cell correct"><strong id="matrix-tp">—</strong><span>vrais positifs</span></div>
-          <div class="matrix-cell wrong"><strong id="matrix-fn">—</strong><span>faux négatifs</span></div>
-          <div class="axis row-axis">Réalité : témoin</div>
-          <div class="matrix-cell wrong"><strong id="matrix-fp">—</strong><span>faux positifs</span></div>
-          <div class="matrix-cell correct"><strong id="matrix-tn">—</strong><span>vrais négatifs</span></div>
+        <div class="matrix" id="project-matrix" role="group" aria-label="Matrice de confusion MyBLS"></div>
+      </article>
+      <article class="panel confusion-panel">
+        <div class="panel-heading">
+          <div><p class="section-label">Astropy</p><h2>Matrice de confusion</h2></div>
+          <div class="legend"><span class="dot correct"></span> juste <span class="dot wrong"></span> erreur</div>
         </div>
+        <div class="matrix" id="official-matrix" role="group" aria-label="Matrice de confusion Astropy"></div>
       </article>
 
       <article class="panel scores-panel">
-        <p class="section-label">Systèmes affichés · Astropy</p>
-        <h2>Qualité des détections</h2>
-        <div class="score"><div><span>Précision</span><strong id="precision">—</strong></div><small>Parmi les alertes, combien sont justes ?</small></div>
-        <div class="score"><div><span>Rappel</span><strong id="recall">—</strong></div><small>Parmi les systèmes confirmés, combien sont retrouvés ?</small></div>
-        <div class="score"><div><span>Score F1</span><strong id="f1">—</strong></div><small>Combine la précision et le rappel.</small></div>
+        <h2 id="quality-heading">Qualité des détections</h2>
+        <table class="quality-table" aria-labelledby="quality-heading">
+          <thead><tr><th scope="col">Indicateur</th><th scope="col">MyBLS</th><th scope="col">Astropy</th></tr></thead>
+          <tbody>
+            <tr><th scope="row">Précision<br><small class="hint score-help">Part des alertes qui sont justes</small></th><td id="project-quality-precision" class="mono">—</td><td id="official-quality-precision" class="mono">—</td></tr>
+            <tr><th scope="row">Rappel<br><small class="hint score-help">Part des confirmées retrouvées</small></th><td id="project-quality-recall" class="mono">—</td><td id="official-quality-recall" class="mono">—</td></tr>
+            <tr><th scope="row">Score F1<br><small class="hint score-help">Combine la précision et le rappel</small></th><td id="project-quality-f1" class="mono">—</td><td id="official-quality-f1" class="mono">—</td></tr>
+          </tbody>
+        </table>
       </article>
     </section>
 
     <section class="panel chart-panel">
       <div class="panel-heading">
-        <div><p class="section-label">Systèmes affichés · Astropy</p><h2>Score BLS par système</h2></div>
-        <div class="legend"><span class="dot planet"></span> planète confirmée <span class="dot star"></span> étoile témoin</div>
+        <div><p class="section-label">Systèmes affichés</p><h2>Notes et seuils BLS</h2></div>
+        <div class="legend"><span class="dot project"></span> MyBLS <span class="dot official"></span> Astropy</div>
       </div>
-      <canvas id="snr-chart" height="300" aria-label="Distribution des scores signal sur bruit"></canvas>
+      <p class="hint score-help">Même calcul de note et même axe logarithmique pour les deux méthodes. Les zéros sont à part, tout en bas. Les gros points indiquent les étoiles avec une planète confirmée.</p>
+      <canvas id="snr-chart" height="300" role="img" aria-label="Notes de MyBLS et d’Astropy par étoile sur une échelle logarithmique, avec une ligne pour le seuil de chaque méthode"></canvas>
     </section>
 
     <section class="panel table-panel">
       <div class="panel-heading">
-        <div><p class="section-label">Comparaison détaillée</p><h2>Décisions sur les mêmes systèmes</h2></div>
+        <div><p class="section-label">Comparaison détaillée</p><h2>Planètes confirmées et fausses alertes</h2></div>
         <span id="analysis-meta" class="meta"></span>
       </div>
+      <p class="hint score-help">Les témoins écartés par les deux méthodes restent dans les statistiques et le graphique.</p>
       <div class="table-scroll">
         <table>
           <thead>
-            <tr><th rowspan="2">Système</th><th rowspan="2">Réalité</th><th colspan="4" class="comparison-group">MyBLS</th><th colspan="4" class="comparison-group">BLS Astropy</th></tr>
-            <tr><th class="comparison-group">Score étalonné</th><th>Période</th><th>Durée</th><th>Décision</th><th class="comparison-group">Score étalonné</th><th>Période</th><th>Durée</th><th>Décision</th></tr>
+            <tr><th rowspan="2">Système</th><th rowspan="2">Catalogue</th><th colspan="4" class="comparison-group">MyBLS</th><th colspan="4" class="comparison-group">BLS Astropy</th></tr>
+            <tr><th class="comparison-group">Note</th><th>Période</th><th>Durée</th><th>Décision</th><th class="comparison-group">Note</th><th>Période</th><th>Durée</th><th>Décision</th></tr>
           </thead>
           <tbody id="results-body"></tbody>
         </table>
@@ -107,6 +110,6 @@
     </section>
 
   </main>
-  <script src="app.js?v=1796061032448"></script>
+  <script src="app.js?v=1796070057241"></script>
 </body>
 </html>

@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Publie une comparaison MyBLS et Astropy sur le même jeu de test Kepler."""
+"""Publie les scores MyBLS et Astropy pour toutes les étoiles du jeu Kepler."""
 
 from __future__ import annotations
 
@@ -10,11 +10,12 @@ from datetime import datetime
 from pathlib import Path
 
 from script import config
+from script.bls.scoring import VETTING_METHOD
+from script.calibrate_official_bls import calibrate
 from script.dataset.common import BENCHMARK_DIR, manifest_digest, read_csv
-from script.metrics import best_f1_threshold
 
 
-PARTITIONS = ("validation", "test")
+PARTITIONS = ("train", "validation", "test")
 OFFICIAL_INPUTS = [config.DATA_DIR / f"bls-official-{split}.json" for split in PARTITIONS]
 MYBLS_INPUTS = [config.DATA_DIR / f"bls-mybls-{split}.json" for split in PARTITIONS]
 RESULT_INPUTS = [*OFFICIAL_INPUTS, *MYBLS_INPUTS]
@@ -91,7 +92,7 @@ def load_scores(path: Path, split: str, selection: str, labels: dict[int, int]) 
 
 
 def dashboard_data(dataset_dir: Path, official_inputs, mybls_inputs) -> dict:
-    """Choisit les seuils en validation, puis les applique au test sans le réutiliser pour régler les seuils."""
+    """Règle les seuils sur la validation et applique ces seuils à tout le manifeste."""
     selection = manifest_digest(dataset_dir)
     manifest = read_csv(dataset_dir / "manifest.csv")
     labels = {
@@ -99,28 +100,35 @@ def dashboard_data(dataset_dir: Path, official_inputs, mybls_inputs) -> dict:
                 for row in manifest if row["split"] == split}
         for split in PARTITIONS
     }
-    if not all(config.POSITIVE_LABEL in part.values() and config.NEGATIVE_LABEL in part.values()
-               for part in labels.values()):
-        raise ValueError("La validation et le test doivent contenir les deux classes")
+    if len(set().union(*labels.values())) != len(manifest):
+        raise ValueError("Chaque étoile doit apparaître une seule fois dans une partition du manifeste")
 
-    def calibrated_test(paths):
-        """Charge les scores d'une méthode et décide sur les étoiles du test."""
-        validation = load_scores(paths[0], "validation", selection, labels["validation"])["results"]
-        test_payload = load_scores(paths[1], "test", selection, labels["test"])
-        test = test_payload["results"]
-        threshold, _ = best_f1_threshold(validation, score_field="score", positive_label=config.POSITIVE_LABEL)
+    def calibrated_results(paths):
+        """Vérifie les trois exports et calcule les alertes avec le seuil de validation."""
+        partitions = {split: load_scores(path, split, selection, labels[split])
+                      for split, path in zip(PARTITIONS, paths, strict=True)}
+        if any(payload["metadata"].get("score_method") != VETTING_METHOD
+               for payload in partitions.values()):
+            raise ValueError("MyBLS et Astropy doivent utiliser le même score de transit")
+        threshold = calibrate(partitions["validation"]["results"])["threshold"]
         if threshold <= 0:
-            raise ValueError(f"Seuil d'étalonnage non positif : {paths[0].name}")
-        for row in test:
+            raise ValueError(f"Seuil d'étalonnage non positif : {paths[1].name}")
+        results = [row for payload in partitions.values() for row in payload["results"]]
+        results.sort(key=lambda row: int(row["kepid"]))
+        for row in results:
             row["detected"] = row["score"] >= threshold
-        calculated_at = datetime.fromisoformat(test_payload["metadata"]["generated_at"])
-        return sorted(test, key=lambda row: int(row["kepid"])), threshold, calculated_at
+        calculated_at = max(datetime.fromisoformat(payload["metadata"]["generated_at"])
+                            for payload in partitions.values())
+        return results, threshold, calculated_at
 
-    results, official_threshold, official_date = calibrated_test(official_inputs)
-    project, project_threshold, project_date = calibrated_test(mybls_inputs)
+    results, official_threshold, official_date = calibrated_results(official_inputs)
+    project, project_threshold, project_date = calibrated_results(mybls_inputs)
     comparison = compare_decisions(project, results, config.POSITIVE_LABEL)
     comparison["project_threshold"] = project_threshold
     comparison["official_threshold"] = official_threshold
+    # Les curseurs explorent le jeu affiché ; les décisions exportées gardent les seuils de validation.
+    comparison["project_f1_threshold"] = calibrate(project)["threshold"]
+    comparison["official_f1_threshold"] = calibrate(results)["threshold"]
     return {
         "metadata": {
             "dataset": dataset_dir.name,
@@ -129,12 +137,13 @@ def dashboard_data(dataset_dir: Path, official_inputs, mybls_inputs) -> dict:
             "benchmark_positives": sum(row["label"] == "CONFIRMED" for row in manifest),
             "validation_systems": len(labels["validation"]),
             "validation_positives": sum(label == config.POSITIVE_LABEL for label in labels["validation"].values()),
-            "evaluation_split": "test",
+            "evaluation_split": "all",
             "generated_at": max(official_date, project_date).isoformat(),
             "systems": len(results),
             "engine": "astropy.timeseries.BoxLeastSquares",
             "score_field": "score",
-            "score_label": "Score BLS vetting",
+            "score_method": VETTING_METHOD,
+            "score_label": "Forme et répétition des transits",
             "default_threshold": official_threshold,
             "positive_label": config.POSITIVE_LABEL,
             "negative_label": config.NEGATIVE_LABEL,
@@ -145,7 +154,7 @@ def dashboard_data(dataset_dir: Path, official_inputs, mybls_inputs) -> dict:
 
 
 def main() -> int:
-    """Valide les quatre fichiers de scores avant de remplacer le résultat web."""
+    """Valide les six fichiers de scores avant de remplacer le résultat web."""
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--output", type=Path, default=config.PROJECT_ROOT / "web" / "results.json")
     args = parser.parse_args()
@@ -164,7 +173,7 @@ def main() -> int:
         encoding="utf-8",
     )
     temporary.replace(args.output)
-    print(f"{output['metadata']['systems']} systèmes de test écrits dans {args.output}")
+    print(f"{output['metadata']['systems']} systèmes écrits dans {args.output}")
     return 0
 
 

@@ -1,10 +1,12 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { data: null, threshold: 1 };
+const state = { data: null };
+const methods = ["project", "official"];
 const percent = (value) => Number.isFinite(value) ? `${(100 * value).toFixed(1).replace(".", ",")} %` : "—";
 const ratio = (a, b) => b ? a / b : NaN;
 const number = (value, digits = 2) => Number(value).toLocaleString("fr-FR", { maximumFractionDigits: digits });
+const scoreNumber = (value) => Number(value).toLocaleString("fr-FR", { maximumSignificantDigits: 5 });
 
 function confusionCounts(results, realPositive, hasDetection) {
   const c = { tp: 0, fp: 0, tn: 0, fn: 0 };
@@ -21,29 +23,35 @@ function detectionScores({ tp, fp, fn }) {
   return { precision: ratio(tp, tp + fp), recall: ratio(tp, tp + fn), f1: ratio(2 * tp, 2 * tp + fp + fn) };
 }
 
-function renderMethodSummary(prefix, decisions) {
-  const counts = confusionCounts(decisions, (row) => row.real_positive, (row) => row[`${prefix}_detected`]);
+function renderMethodSummary(prefix, counts) {
   const { precision, recall, f1 } = detectionScores(counts);
-  $(`${prefix}-systems`).textContent = number(decisions.length, 0);
-  $(`${prefix}-real-planets`).textContent = `${counts.tp + counts.fn} positifs réels`;
-  $(`${prefix}-true-positive`).textContent = counts.tp;
+  const quality = { precision: Number.isFinite(precision) ? percent(precision) : "aucune alerte", recall: percent(recall), f1: percent(f1) };
+  $(`${prefix}-true-positive`).textContent = `${counts.tp} sur ${counts.tp + counts.fn}`;
   $(`${prefix}-false-positive`).textContent = counts.fp;
   $(`${prefix}-false-negative`).textContent = counts.fn;
-  $(`${prefix}-f1`).textContent = percent(f1);
-  $(`${prefix}-precision`).textContent = `Précision : ${Number.isFinite(precision) ? percent(precision) : "aucune alerte"}`;
-  $(`${prefix}-recall`).textContent = `Rappel : ${percent(recall)}`;
+  $(`${prefix}-f1`).textContent = quality.f1;
+  $(`${prefix}-precision`).textContent = `Précision : ${quality.precision}`;
+  $(`${prefix}-recall`).textContent = `Rappel : ${quality.recall}`;
+  for (const [name, value] of Object.entries(quality)) $(`${prefix}-quality-${name}`).textContent = value;
 }
 
-function withCalibratedThreshold(decisions, comparison, threshold) {
+function renderConfusionMatrix(method, { tp, fp, tn, fn }) {
+  $(`${method}-matrix`).innerHTML = `
+    <div></div><div class="axis">Détectée</div><div class="axis">Non détectée</div>
+    <div class="axis row-axis">Planète confirmée</div>
+    <div class="matrix-cell correct"><strong>${tp}</strong><span>vrais positifs</span></div>
+    <div class="matrix-cell wrong"><strong>${fn}</strong><span>faux négatifs</span></div>
+    <div class="axis row-axis">Étoile témoin</div>
+    <div class="matrix-cell wrong"><strong>${fp}</strong><span>faux positifs</span></div>
+    <div class="matrix-cell correct"><strong>${tn}</strong><span>vrais négatifs</span></div>`;
+}
+
+function withThresholds(decisions, thresholds) {
   return decisions.map((row) => {
-    const projectScore = row.project_score / comparison.project_threshold;
-    const officialScore = row.official_score / comparison.official_threshold;
-    const projectDetected = projectScore >= threshold;
-    const officialDetected = officialScore >= threshold;
+    const projectDetected = row.project_score >= thresholds.project;
+    const officialDetected = row.official_score >= thresholds.official;
     return {
       ...row,
-      project_normalized_score: projectScore,
-      official_normalized_score: officialScore,
       project_detected: projectDetected,
       official_detected: officialDetected,
       project_correct: projectDetected === row.real_positive,
@@ -52,105 +60,142 @@ function withCalibratedThreshold(decisions, comparison, threshold) {
   });
 }
 
-function renderTable(results, positiveLabel, comparison) {
-  const decisions = new Map((comparison?.decisions || []).map((row) => [String(row.kepid), row]));
+function renderTable(results, positiveLabel, evaluated) {
+  const decisions = new Map(evaluated
+    .filter((row) => row.real_positive || row.project_detected || row.official_detected)
+    .map((row) => [String(row.kepid), row]));
   const top = [...results]
     .filter((row) => decisions.has(String(row.kepid)))
-    .sort((a, b) => Number(a.kepid) - Number(b.kepid));
+    .sort((a, b) => {
+      const aConfirmed = a.label === positiveLabel;
+      const bConfirmed = b.label === positiveLabel;
+      if (aConfirmed !== bConfirmed) return aConfirmed ? -1 : 1;
+      return Number(a.kepid) - Number(b.kepid);
+    });
   const methodCells = (decision, prefix) => `
-    <td class="mono comparison-group">${number(decision[`${prefix}_normalized_score`], 3)}</td>
+    <td class="mono comparison-group">${scoreNumber(decision[`${prefix}_score`])}</td>
     <td class="mono">${number(decision[`${prefix}_period`], 3)} j</td>
     <td class="mono">${number(decision[`${prefix}_duration`], 3)} j</td>
     <td><span class="badge ${decision[`${prefix}_correct`] ? "good" : "bad"}">${decision[`${prefix}_detected`] ? "Positif" : "Négatif"}</span></td>`;
+  $("analysis-meta").textContent = `${number(top.length, 0)} sur ${number(results.length, 0)} étoiles`;
   $("results-body").innerHTML = top.map((row) => {
     const decision = decisions.get(String(row.kepid));
+    const known = (row.known_periods_days || "").split(";").map(Number).filter((period) => period > 0);
     return `<tr>
       <td class="mono">KIC ${row.kepid ?? String(row.row + 1).padStart(4, "0")}</td>
-      <td><span class="badge neutral">${row.label === positiveLabel ? "Positif" : "Négatif"}</span></td>
+      <td><span class="badge neutral">${row.label === positiveLabel ? "Confirmée" : "Témoin"}</span>${known.length ? `<br><small>${known.map((period) => number(period, 3)).join(" · ")} j</small>` : ""}</td>
       ${methodCells(decision, "project")}
       ${methodCells(decision, "official")}
     </tr>`;
   }).join("");
 }
 
-function drawChart(results, threshold, positiveLabel, scoreField) {
+function drawChart(decisions, thresholds) {
   const canvas = $("snr-chart");
   const dpr = window.devicePixelRatio || 1;
   const width = canvas.clientWidth;
   const height = 300;
   canvas.width = width * dpr; canvas.height = height * dpr;
   const ctx = canvas.getContext("2d"); ctx.scale(dpr, dpr);
-  const pad = { l: 45, r: 18, t: 15, b: 35 };
+  const pad = { l: 60, r: 18, t: 15, b: 35 };
   const chartW = width - pad.l - pad.r, chartH = height - pad.t - pad.b;
-  const maxScore = Math.max(threshold + 1, ...results.map((r) => r[scoreField]));
-  const step = Math.max(5, Math.ceil(maxScore / 60) * 10);
-  const yMax = Math.ceil(maxScore / step) * step;
+  // L’échelle reste fixe quand un seul des deux seuils bouge.
+  const sliders = methods.map((method) => $(`${method}-threshold`));
+  const positives = [...sliders.map((slider) => Number(slider.min)),
+    ...decisions.flatMap((row) => [row.project_score, row.official_score])].filter((score) => score > 0);
+  const logMin = Math.floor(Math.log10(Math.min(...positives)));
+  const logMax = Math.log10(Math.max(...sliders.map((slider) => Number(slider.max))));
+  const step = Math.max(1, Math.ceil((logMax - logMin) / 8));
+  const zeroY = pad.t + chartH;
+  const yAt = (score) => score > 0
+    ? pad.t + ((logMax - Math.max(logMin, Math.log10(score))) / (logMax - logMin)) * (chartH - 16)
+    : zeroY;
   ctx.font = "10px ui-monospace, monospace"; ctx.textAlign = "right";
-  for (let y = 0; y <= yMax; y += step) {
-    const py = pad.t + chartH - (y / yMax) * chartH;
-    ctx.fillStyle = "#5f6368"; ctx.fillText(String(y), pad.l - 9, py + 3);
+  ctx.fillStyle = "#5f6368";
+  ctx.fillText("0", pad.l - 9, zeroY + 3);
+  for (let exponent = Math.floor(logMax / step) * step; exponent >= logMin; exponent -= step) {
+    const tick = 10 ** exponent;
+    const label = Math.abs(exponent) > 5 ? `1e${exponent}` : number(tick, 5);
+    ctx.fillText(label, pad.l - 9, yAt(tick) + 3);
   }
-  const ty = pad.t + chartH - (threshold / yMax) * chartH;
-  ctx.strokeStyle = "#f9ab00"; ctx.setLineDash([5, 5]); ctx.beginPath(); ctx.moveTo(pad.l, ty); ctx.lineTo(width-pad.r, ty); ctx.stroke(); ctx.setLineDash([]);
-  ctx.fillStyle = "#b06000"; ctx.textAlign = "left"; ctx.fillText(`seuil ${number(threshold, 1)}`, pad.l + 5, ty - 6);
-  results.forEach((row, index) => {
-    const x = pad.l + (index / Math.max(1, results.length - 1)) * chartW;
-    const y = pad.t + chartH - (Math.min(row[scoreField], yMax) / yMax) * chartH;
-    const planet = row.label === positiveLabel;
-    ctx.beginPath(); ctx.arc(x, y, planet ? 4 : 1.8, 0, Math.PI * 2);
-    ctx.fillStyle = planet ? "#a142f4" : "rgba(26,115,232,.48)"; ctx.fill();
-  });
+  const css = getComputedStyle(canvas);
+  for (const [index, method] of methods.entries()) {
+    const color = css.getPropertyValue(index ? "--green" : "--blue").trim();
+    ctx.fillStyle = color;
+    decisions.forEach((row, rank) => {
+      const x = pad.l + (rank / Math.max(1, decisions.length - 1)) * chartW;
+      const y = yAt(row[`${method}_score`]);
+      ctx.globalAlpha = row.real_positive ? 1 : .35;
+      ctx.beginPath(); ctx.arc(x, y, row.real_positive ? 4 : 1.8, 0, Math.PI * 2); ctx.fill();
+    });
+    ctx.globalAlpha = 1;
+    const ty = yAt(thresholds[method]);
+    // Quand les seuils se superposent, les tirets alternent les deux couleurs.
+    ctx.strokeStyle = color; ctx.setLineDash([6, 6]); ctx.lineDashOffset = 6 * index;
+    ctx.beginPath(); ctx.moveTo(pad.l, ty); ctx.lineTo(width - pad.r, ty); ctx.stroke(); ctx.setLineDash([]);
+    ctx.textAlign = index ? "right" : "left";
+    ctx.fillText(`Seuil ${index ? "Astropy" : "MyBLS"} ${scoreNumber(thresholds[method])}`, index ? width - pad.r - 5 : pad.l + 5, Math.max(pad.t, ty - 6));
+  }
   ctx.fillStyle = "#5f6368"; ctx.textAlign = "center"; ctx.fillText("systèmes →", pad.l + chartW / 2, height - 6);
 }
 
-function render() {
+function render(chartOnly = false) {
   if (!state.data) return;
   const { metadata, results } = state.data;
-  const threshold = state.threshold;
-  const scoreField = metadata.score_field || "sde";
   const comparison = metadata.bls_comparison;
-  const officialThreshold = threshold * comparison.official_threshold;
-  const c = confusionCounts(results, (row) => row.label === metadata.positive_label, (row) => row[scoreField] >= officialThreshold);
-  $("threshold-value").textContent = number(threshold, 2);
-  const decisions = comparison.decisions || [];
-  const thresholdDecisions = withCalibratedThreshold(decisions, comparison, threshold);
-  renderMethodSummary("project", thresholdDecisions);
-  renderMethodSummary("official", thresholdDecisions);
-  [["tp", c.tp], ["fp", c.fp], ["tn", c.tn], ["fn", c.fn]].forEach(([key, value]) => $(`matrix-${key}`).textContent = value);
-  Object.entries(detectionScores(c)).forEach(([name, value]) => $(name).textContent = percent(value));
-  renderTable(results, metadata.positive_label, { decisions: thresholdDecisions });
-  drawChart(results, officialThreshold, metadata.positive_label, scoreField);
+  const thresholds = Object.fromEntries(methods.map((method) => [method, $(`${method}-threshold`).valueAsNumber]));
+  const thresholdDecisions = withThresholds(comparison.decisions, thresholds);
+  drawChart(thresholdDecisions, thresholds);
+  if (chartOnly) return;
+  const confirmed = thresholdDecisions.filter((row) => row.real_positive).length;
+  for (const method of methods) {
+    const score = scoreNumber(thresholds[method]);
+    $(`${method}-threshold-value`).textContent = score;
+    $(`${method}-threshold`).setAttribute("aria-valuetext", score);
+    const counts = confusionCounts(thresholdDecisions, (row) => row.real_positive, (row) => row[`${method}_detected`]);
+    renderMethodSummary(method, counts);
+    renderConfusionMatrix(method, counts);
+  }
+  $("dataset-name").textContent = `${number(results.length, 0)} étoiles : ${confirmed} avec planète confirmée, ${number(results.length - confirmed, 0)} témoins.`;
+  renderTable(results, metadata.positive_label, thresholdDecisions);
 }
 
 async function load() {
   try {
     const response = await fetch("results.json", { cache: "no-store" });
     if (!response.ok) throw new Error(`HTTP ${response.status}`);
-    state.data = await response.json();
-    const { metadata, results } = state.data;
-    $("threshold").value = state.threshold;
-    const positives = results.filter((row) => row.label === metadata.positive_label).length;
-    const isTest = metadata.evaluation_split === "test";
-    $("dataset-name").textContent = `${isTest ? "Test : " : ""}${number(results.length, 0)} systèmes · ${number(positives, 0)} confirmés`;
-    $("status-dot").classList.add("ready");
-    const common = metadata.bls_comparison.decisions;
-    const commonPositives = common.filter((row) => row.real_positive).length;
-    $("analysis-meta").textContent = `${number(common.length, 0)} systèmes communs`;
-    $("comparison-scope").textContent = isTest
-      ? `Jeu complet : ${number(metadata.benchmark_systems, 0)} systèmes, dont ${number(metadata.benchmark_positives, 0)} confirmés. Les deux méthodes sont comparées sur le même test : ${number(common.length, 0)} systèmes, dont ${number(commonPositives, 0)} confirmés.`
-      : `Comparaison sur ${number(common.length, 0)} systèmes communs, dont ${number(commonPositives, 0)} confirmés.`;
-    if (isTest) {
-      $("threshold-guide").textContent = `1,00 correspond au seuil choisi sur ${number(metadata.validation_systems, 0)} autres systèmes (validation). Le curseur permet d’explorer, pas de choisir un seuil d’évaluation sur le test.`;
+    const data = await response.json();
+    const { metadata } = data;
+    if (metadata.evaluation_split !== "all") {
+      $("dataset-name").textContent = "Le bilan complet n’est pas encore prêt.";
+      return;
     }
+    if (!metadata.score_method) {
+      $("dataset-name").textContent = "Régénérez le bilan avec la note commune aux deux méthodes.";
+      return;
+    }
+    state.data = data;
+    const comparison = metadata.bls_comparison;
+    for (const method of methods) {
+      const slider = $(`${method}-threshold`);
+      const optimum = comparison[`${method}_f1_threshold`];
+      if (!Number.isFinite(optimum)) throw new Error("Seuil F1 indisponible");
+      const scores = comparison.decisions.map((row) => row[`${method}_score`]);
+      slider.max = Math.max(...scores) * 1.05;
+      slider.min = optimum === 0 ? 0 : Math.min(...scores.filter((score) => score > 0)) / 2;
+      slider.value = optimum;
+      slider.disabled = false;
+    }
+    $("status-dot").classList.add("ready");
     $("generated-at").textContent = `Scores du ${new Date(metadata.generated_at).toLocaleDateString("fr-FR")}`;
     render();
   } catch (error) {
     $("status-dot").classList.add("error");
-    $("dataset-name").textContent = "results.json indisponible";
+    $("dataset-name").textContent = "Résultats indisponibles";
     document.querySelector("main").insertAdjacentHTML("beforeend", `<p class="error-message">Impossible de charger les résultats. Calculez les scores BLS puis générez le site avec <code>./webgen.sh</code>.</p>`);
   }
 }
 
-$("threshold").addEventListener("input", (event) => { state.threshold = Number(event.target.value); render(); });
-window.addEventListener("resize", () => state.data && drawChart(state.data.results, state.threshold * state.data.metadata.bls_comparison.official_threshold, state.data.metadata.positive_label, state.data.metadata.score_field || "sde"));
+for (const method of methods) $(`${method}-threshold`).addEventListener("input", () => render());
+window.addEventListener("resize", () => render(true));
 load();

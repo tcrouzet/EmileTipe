@@ -240,11 +240,13 @@ flux en transit     └───────┘
 
 Le modèle est volontairement simple. Un vrai transit possède des bords arrondis et dépend de l'assombrissement centre-bord de l'étoile, mais une boîte donne une approximation rapide de trois propriétés : sa position, sa durée et sa profondeur.
 
+
 ### 4.2 Pourquoi ne voit-on pas directement les transits ?
 
 Une période de 10 jours observée pendant 270 jours produit environ 27 transits. Chaque transit peut ne durer que quelques heures. Sur le graphique complet, ces petites baisses sont noyées parmi des milliers de points.
 
 L'idée est donc de tester une période `P`, puis de superposer tous les intervalles de longueur `P`. Si `P` est correcte, les transits se placent les uns au-dessus des autres. Si `P` est incorrecte, les baisses se répartissent à des phases différentes et ne forment pas de motif stable.
+
 
 ### 4.3 Calcul de la phase
 
@@ -261,6 +263,7 @@ La phase est comprise entre 0 et 1 :
 - `φ` proche de 1 : fin du cycle.
 
 Deux mesures séparées exactement de `P` jours ont la même phase. Replier la courbe revient à tracer `yᵢ` en fonction de `φᵢ` plutôt qu'en fonction de la date absolue.
+
 
 ### 4.4 Ajustement de la boîte
 
@@ -461,59 +464,32 @@ Le BLS trouve toujours son meilleur motif, même sur une étoile sans planète. 
 
 MyBLS et Astropy trouvent toujours leur meilleur motif, y compris dans une courbe sans planète. Une étoile variable, une binaire à éclipses ou une discontinuité instrumentale peut ressembler à une boîte. Il faut donc transformer le résultat de chaque méthode en score, puis définir à partir de quel score la réponse devient positive.
 
-### 5.2 Score et seuil de MyBLS
+### 5.2 Deux recherches, une seule note
 
-MyBLS transforme sa puissance en score relatif :
+Les deux moteurs lisent la même courbe préparée. Chacun propose une période, une durée et le milieu d’un transit. La puissance de MyBLS et le rapport signal sur bruit d’Astropy servent à choisir leur meilleure boîte, mais ne servent pas à comparer leurs notes.
 
-```text
-score = puissance de la meilleure boîte / erreur du modèle constant
-```
+[`script/bls/scoring.py`](script/bls/scoring.py) note ensuite les deux candidats avec le même calcul. Pour MyBLS, `compute_stats` d’Astropy mesure la boîte déjà trouvée ; il ne recherche pas une nouvelle période. Le catalogue sert à vérifier les décisions, pas à calculer la note.
 
-L'erreur du modèle constant est calculée avant toute boîte :
+### 5.3 Note commune des transits
 
-```text
-erreur du modèle constant = somme((fluxᵢ - moyenne du flux)²)
-```
-
-Le score représente donc la part de cette erreur que la meilleure boîte parvient à retirer.
-
-MyBLS n'est pas entraîné : il ne modifie aucun poids et n'apprend aucun modèle. Seul son seuil de décision est calibré.
-
-Les données de calibration se trouvent dans le dataset général :
-
-- `data/kepler_3000/manifest.csv` fournit les identifiants et les labels ;
-- `data/kepler_3000/fits/<kepid>/` contient les courbes ;
-- `script/evaluate_mybls.py` prend les 5 premières étoiles `CONFIRMED` et les 45 premières étoiles `CONTROL` dont le `split` vaut `train`.
-
-Le label `CONFIRMED` vient du catalogue Kepler. Le label `CONTROL` désigne une étoile témoin (section 2.2). `script/calibrate.py` essaie les seuils possibles sur ces 50 scores et retient celui qui maximise F1. Ce seuil est ensuite appliqué sans modification à 5 autres étoiles `CONFIRMED` et 45 autres étoiles `CONTROL` du groupe `validation`.
-
-La décision MyBLS est alors :
-
-```text
-score ≥ seuil : positif
-score < seuil : négatif
-```
-
-### 5.3 Score de contrôle utilisé par Astropy
-
-Astropy calcule avec `compute_stats` des informations absentes de MyBLS. Le projet compare notamment le modèle en boîte à un modèle harmonique, plus adapté à une variation lisse.
+Le calcul compare la boîte proposée à une oscillation lisse et vérifie que les creux se répètent d’un passage à l’autre.
 
 On note :
 
 - `ΔlogL_harmonique` la statistique Astropy comparant le modèle harmonique au modèle en boîte ;
 - `D/P` la fraction de l'orbite occupée par le transit.
 
-Le score retenu est :
+Le score de forme est :
 
 ```text
-S = √[ max(0, -ΔlogL_harmonique) / (D/P) ]
+S_forme = √[ max(0, -ΔlogL_harmonique) / (D/P) ]
 ```
 
 Dans la convention renvoyée ici par Astropy, une valeur négative de `ΔlogL_harmonique` favorise la boîte. Le signe moins transforme cet avantage en quantité positive. La division par `D/P` privilégie les baisses courtes par rapport à la période, forme attendue pour un transit planétaire plutôt que pour une variation occupant une grande partie du cycle.
 
-Ce score de contrôle est construit autour des statistiques du BLS Astropy ; ce n'est pas une constante officielle valable pour toute étude.
+Le projet vérifie ensuite que les passages se ressemblent. Il faut des mesures pendant au moins trois passages prévus. Si leurs profondeurs diffèrent plus que ne l’explique le bruit de mesure, la note baisse : un creux isolé ne doit pas suffire. Ce contrôle s’inspire des [tests de cohérence de l’équipe Kepler](https://arxiv.org/abs/1302.7029) ; Astropy fournit les mesures, le projet calcule la note.
 
-### 5.4 Choix du seuil Astropy
+### 5.4 Choix du seuil d’alerte
 
 Une décision nécessite un seuil `T` :
 
@@ -524,21 +500,7 @@ si S < T : système déclaré non détecté
 
 Un seuil faible retrouve davantage de planètes mais accepte davantage de faux positifs. Un seuil élevé réduit les fausses alertes mais manque des planètes.
 
-Le seuil opérationnel est `162,8`, arrondi depuis `162,771681…`. Il maximise le score F1 sur les données de développement dans la plupart des plis.
-
-### 5.5 Validation croisée Astropy à six plis, étape par étape
-
-Même si le BLS n'apprend pas des millions de poids, choisir son score et son seuil à partir des labels est déjà une forme d'ajustement. Pour ne pas mesurer le résultat sur les mêmes objets qui ont choisi le seuil :
-
-1. les 42 positifs et les 2 958 contrôles sont répartis de manière stratifiée en six plis ;
-2. chaque pli contient 500 systèmes, dont 7 positifs ;
-3. on met un pli de côté ;
-4. sur les 2 500 autres systèmes, on compare quatre scores de contrôle et on choisit le seuil maximisant F1 ;
-5. on applique ce choix aux 500 systèmes laissés de côté ;
-6. on recommence jusqu'à ce que chaque système ait été laissé de côté une fois ;
-7. on réunit les 3 000 décisions qui ont toutes été produites hors de leur ensemble de calibration.
-
-Le score `short_box_vs_harmonic`, c'est-à-dire la formule ci-dessus, a été choisi dans les six plis. Cinq plis ont choisi un seuil proche de 162,77 et un pli un seuil proche de 172,77.
+Les deux méthodes choisissent leur seuil de validation en maximisant le F1. Dans le dashboard, les curseurs s’ouvrent au meilleur F1 sur les étoiles affichées (voir section 8.5).
 
 ---
 
@@ -553,12 +515,7 @@ Le score `short_box_vs_harmonic`, c'est-à-dire la formule ci-dessus, a été ch
 | confirmé | non détecté | faux négatif (`FN`) |
 | contrôle | non détecté | vrai négatif (`TN`) |
 
-Résultat hors pli :
-
-|  | 42 confirmés | 2 958 contrôles |
-|---|---:|---:|
-| BLS détecté | 11 vrais positifs | 14 faux positifs |
-| BLS non détecté | 31 faux négatifs | 2 944 vrais négatifs |
+Le dashboard affiche une matrice pour chaque méthode. Les compteurs se mettent à jour quand on déplace son curseur.
 
 ### 6.2 Précision
 
@@ -568,12 +525,7 @@ La précision répond à la question :
 
 ```text
 précision = TP / (TP + FP)
-          = 11 / (11 + 14)
-          = 11 / 25
-          = 44,0 %
 ```
-
-Le BLS émet 25 alertes ; 11 correspondent à un système confirmé et 14 à un contrôle.
 
 ### 6.3 Rappel
 
@@ -583,12 +535,7 @@ Le rappel répond à une autre question :
 
 ```text
 rappel = TP / (TP + FN)
-       = 11 / (11 + 31)
-       = 11 / 42
-       = 26,2 %
 ```
-
-Le seuil est donc conservateur : il évite beaucoup de fausses alertes mais ne retient qu'environ un quart des systèmes confirmés.
 
 ### 6.4 F1
 
@@ -596,56 +543,17 @@ Le score F1 est la moyenne harmonique de la précision et du rappel :
 
 ```text
 F1 = 2 × précision × rappel / (précision + rappel)
-   = 32,8 %
 ```
 
 Il devient faible si l'une des deux grandeurs est faible. Il permet de rechercher un compromis, mais il ne remplace pas l'examen séparé de la précision et du rappel.
 
-### 6.5 Pourquoi l'accuracy serait trompeuse
+### 6.5 Pourquoi le pourcentage de bonnes décisions est trompeur
 
-L'exactitude globale vaudrait :
-
-```text
-accuracy = (TP + TN) / 3 000
-         = (11 + 2 944) / 3 000
-         = 98,5 %
-```
-
-Ce nombre semble excellent. Pourtant, une méthode répondant toujours « aucun système détecté » aurait :
-
-```text
-2 958 / 3 000 = 98,6 %
-```
-
-Elle aurait une meilleure accuracy tout en ne trouvant aucune planète. C'est pourquoi l'accuracy n'est pas la métrique principale sur ce dataset déséquilibré.
+Le jeu contient 2 970 témoins sur 3 000 étoiles. Répondre « pas de planète » partout donnerait 99 % de bonnes décisions et aucune planète retrouvée. C’est pourquoi le dashboard met en avant la précision, le rappel et le F1.
 
 ### 6.6 Période retrouvée et classification ne sont pas identiques
 
-Pour vérifier la période, une estimation est considérée correcte si elle est à 1 % près :
-
-- de la période cataloguée ;
-- de sa moitié ;
-- ou de son double.
-
-Les facteurs 1/2 et 2 sont acceptés parce qu'un périodogramme peut confondre une période avec une harmonique.
-
-Le BLS retrouve ainsi une période compatible pour 29 des 42 systèmes positifs. Mais seulement 11 franchissent le seuil de classification. Parmi ces 11 alertes positives correctes, 10 possèdent une période compatible.
-
-Cela montre les deux étapes distinctes :
-
-1. trouver un pic à une période intéressante ;
-2. décider que ce pic est assez crédible pour déclencher une alerte.
-
-### 6.7 Interprétation honnête
-
-Le résultat ne signifie ni « BLS marche à 44 % », ni « BLS ne vaut rien ».
-
-- La précision de 44 % signifie que 11 des 25 alertes sont confirmées.
-- Le rappel de 26,2 % signifie que 31 des 42 systèmes confirmés sont manqués au seuil retenu.
-- Le taux de faux positifs parmi les contrôles est seulement `14/2 958 ≈ 0,47 %`.
-- Mais, puisque les positifs sont très rares, ces 14 erreurs suffisent à dépasser les 11 bonnes alertes.
-
-Le futur réseau devra donc améliorer le compromis : retrouver plus de systèmes confirmés sans laisser exploser les fausses alertes.
+Une étoile avec une planète confirmée compte comme un vrai positif si elle est signalée, même si le BLS propose une mauvaise période. Pour vérifier l’orbite, comparer dans le tableau la période trouvée à la période du catalogue. Un résultat exactement deux fois plus court ou plus long peut correspondre à une répétition du motif plutôt qu’à la véritable période.
 
 ---
 
@@ -679,41 +587,20 @@ pip install -r requirements.txt
 
 ### 8.2 Construire ou reprendre le dataset
 
-Pour repartir de zéro, lancer `./dataset.sh` depuis la racine. Le script efface d'abord les anciens FITS et leurs états de téléchargement, puis recrée les manifestes et télécharge les deux jeux.
+Depuis la racine du projet, lancer le script du jeu à construire :
 
 ```bash
-./python.sh -m script.dataset.build_benchmark
-./python.sh -m script.dataset.download_fits --profile benchmark
+./download_3000.sh       # jeu de comparaison
+./download_training.sh   # jeu d’entraînement du réseau
 ```
 
-Le téléchargement est reprenable. Les fichiers déjà validés ne sont pas téléchargés une seconde fois. L'état est conservé dans `data/kepler_3000/download_status.csv`.
-
-Les scores de la section 6 ont été obtenus sur les jeux déjà téléchargés. Après reconstruction avec trois quarters consécutifs, il faut refaire la calibration et l'évaluation.
-
-Pour construire le dataset équilibré destiné à l'entraînement du réseau :
-
-```bash
-./data_training.sh
-```
-
-La commande crée d'abord le manifeste, puis télécharge les courbes dans `data/kepler_training/`. Elle peut être relancée après une interruption : les systèmes déjà terminés sont ignorés. Une barre de progression affiche en continu le nombre de systèmes complets, partiels et absents.
-
-Deux commandes partielles sont également disponibles :
-
-```bash
-./data_training.sh manifest
-./data_training.sh download
-```
-
-Le nombre de téléchargements simultanés vaut 4 par défaut et peut être modifié ainsi :
-
-```bash
-DATA_WORKERS=8 ./data_training.sh
-```
+Chaque script construit le manifeste, réutilise les FITS valides et prépare les courbes. Si le jeu de comparaison change, recalculer les scores des deux méthodes avant de régénérer le dashboard.
 
 ### 8.3 Calculer les scores MyBLS
 
 ```bash
+./python.sh -m script.evaluate_mybls --split train \
+  --output data/bls-mybls-train.json
 ./python.sh -m script.evaluate_mybls --split validation \
   --output data/bls-mybls-validation.json
 ./python.sh -m script.evaluate_mybls --split test \
@@ -723,6 +610,8 @@ DATA_WORKERS=8 ./data_training.sh
 ### 8.4 Calculer les scores Astropy
 
 ```bash
+./python.sh -m script.evaluate_fits --split train \
+  --output data/bls-official-train.json
 ./python.sh -m script.evaluate_fits --split validation \
   --output data/bls-official-validation.json
 ./python.sh -m script.evaluate_fits --split test \
@@ -735,7 +624,7 @@ DATA_WORKERS=8 ./data_training.sh
 ./webgen.sh
 ```
 
-Le dashboard choisit un seuil par méthode sur la validation en maximisant le F1. Il applique ensuite ces seuils aux mêmes 450 étoiles du test, dont quatre confirmées. Le curseur permet d’explorer ce test ; il ne sert pas à régler le seuil retenu pour la comparaison.
+Le dashboard compare les deux méthodes sur les 3 000 étoiles : 30 avec planète confirmée et 2 970 témoins. Au chargement, chaque curseur se place au seuil qui maximise le F1 sur ces mêmes étoiles. Ce bilan n’est donc pas un test indépendant. Les notes brutes des deux méthodes partagent un axe logarithmique, sans changement d’échelle par méthode. Chaque curseur déplace sa ligne et met à jour les alertes, la matrice et les indicateurs de sa méthode.
 
 ### 8.6 Régénérer la figure d'exemple
 
@@ -764,11 +653,9 @@ Puis ouvrir <http://localhost:8000>. La version publique est déployée automati
 ```text
 data/kepler_3000/
   manifest.csv                 un système et son label par ligne
-  download_status.csv         état reprenable des téléchargements
   fits/<KIC>/*.fits            observations, non publiées dans Git
 data/kepler_training/
   manifest.csv                 1 500 confirmés et 1 500 contrôles
-  download_status.csv         état reprenable des téléchargements
   fits/<KIC>/*.fits            observations, non publiées dans Git
 
 script/
@@ -779,9 +666,9 @@ script/
   dataset/preprocessing.py    nettoyage et normalisation du flux
   bls/mybls/                   implémentation pédagogique du projet
   bls/astropy/                 appel à la bibliothèque Astropy
-  evaluate_fits.py             calcul des scores sur les systèmes
-  cross_validate_official_bls.py
-                               choix hors pli du score et du seuil
+  bls/scoring.py               même note de transit pour les deux méthodes
+  evaluate_mybls.py            recherche et notation avec MyBLS
+  evaluate_fits.py             recherche et notation avec Astropy
   export_official_dashboard.py création de web/results.json
   plot_system_example.py       figure scientifique du README
 
