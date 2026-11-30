@@ -8,17 +8,17 @@ on:
       - ".github/workflows/pages.yml"
   workflow_dispatch:
 
-permissions:
-  contents: read
-  pages: write
-  id-token: write
-
 concurrency:
   group: github-pages
   cancel-in-progress: true
 
 jobs:
   deploy:
+    permissions:
+      contents: read
+      actions: read
+      pages: write
+      id-token: write
     environment:
       name: github-pages
       url: ${{ steps.deployment.outputs.page_url }}
@@ -31,9 +31,31 @@ jobs:
         with:
           enablement: true
       - name: Préparer le dashboard
+        id: upload
         uses: actions/upload-pages-artifact@v3
         with:
           path: web
+      - name: Attendre l’archive GitHub Pages
+        timeout-minutes: 2
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          ARTIFACT_ID: ${{ steps.upload.outputs.artifact_id }}
+        run: |
+          : "${ARTIFACT_ID:?L’envoi n’a pas retourné d’identifiant d’archive}"
+          endpoint="repos/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID/artifacts?name=github-pages"
+          # L’archive peut ne pas être visible immédiatement après l’envoi.
+          for attempt in {1..12}; do
+            ids=$(gh api "$endpoint" --jq '.artifacts[] | select(.expired == false) | .id')
+            if grep -Fxq -- "$ARTIFACT_ID" <<< "$ids"; then
+              echo "Archive $ARTIFACT_ID visible ; publication possible."
+              exit 0
+            fi
+            echo "Attente de l’archive ($attempt/12)…"
+            sleep 5
+          done
+          echo "::error::L’archive $ARTIFACT_ID est toujours invisible dans GitHub Actions."
+          exit 1
       - name: Publier
         id: deployment
         uses: actions/deploy-pages@v4

@@ -118,7 +118,7 @@ Une planète peut être absente de la courbe ou impossible à détecter :
 
 Le même code construit deux datasets séparés :
 
-- `kepler_3000`, utilisé uniquement pour comparer les méthodes sur 3 000 étoiles ;
+- `kepler_3000`, utilisé pour comparer les méthodes sur 3 000 étoiles ;
 - `kepler_training`, utilisé pour entraîner et valider le réseau de neurones sur 3 000 autres étoiles.
 
 ```bash
