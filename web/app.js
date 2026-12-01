@@ -24,7 +24,8 @@ function detectionScores({ tp, fp, fn }) {
 }
 
 function renderMethodSummary(prefix, counts) {
-  const { precision, recall, f1 } = detectionScores(counts);
+  const scores = detectionScores(counts);
+  const { precision, recall, f1 } = scores;
   const quality = { precision: Number.isFinite(precision) ? percent(precision) : "aucune alerte", recall: percent(recall), f1: percent(f1) };
   $(`${prefix}-true-positive`).textContent = `${counts.tp} sur ${counts.tp + counts.fn}`;
   $(`${prefix}-false-positive`).textContent = counts.fp;
@@ -32,7 +33,18 @@ function renderMethodSummary(prefix, counts) {
   $(`${prefix}-f1`).textContent = quality.f1;
   $(`${prefix}-precision`).textContent = `Précision : ${quality.precision}`;
   $(`${prefix}-recall`).textContent = `Rappel : ${quality.recall}`;
-  for (const [name, value] of Object.entries(quality)) $(`${prefix}-quality-${name}`).textContent = value;
+  const found = `Confirmées signalées (${counts.tp})`;
+  const alerts = `total des alertes (${counts.tp + counts.fp})`;
+  const confirmed = `total des confirmées (${counts.tp + counts.fn})`;
+  const calculations = {
+    precision: `${found} / ${alerts}`,
+    recall: `${found} / ${confirmed}`,
+    f1: `2 × ${found} / [${alerts} + ${confirmed}]`,
+  };
+  for (const [name, calculation] of Object.entries(calculations)) {
+    const defined = Number.isFinite(scores[name]);
+    $(`${prefix}-quality-${name}`).textContent = calculation + (defined ? " = " : " : ") + quality[name];
+  }
 }
 
 function renderConfusionMatrix(method, { tp, fp, tn, fn }) {

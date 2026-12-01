@@ -4,17 +4,17 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="theme-color" content="#ffffff">
-  <title>EmileType — Résultats BLS</title>
-  <link rel="stylesheet" href="styles.css?v=1796132822971">
+  <title>EmileType — Comparaison des méthodes de détection</title>
+  <link rel="stylesheet" href="styles.css?v=1796136825051">
 </head>
 <body>
   <main>
-    <nav class="dashboard-nav" aria-label="Navigation"><a href="index.html?v=1796132822971">Accueil</a></nav>
+    <nav class="dashboard-nav" aria-label="Navigation"><a href="index.html?v=1796136825051">Accueil</a></nav>
     <header class="hero">
       <div>
         <p class="brand"><span class="brand-dots"><i></i><i></i><i></i><i></i></span> EmileType</p>
-        <h1>Résultats BLS</h1>
-        <p class="lede">Évaluation de la détection d'exoplanètes dans les courbes Kepler.</p>
+        <h1>Comparaison des méthodes de détection</h1>
+        <p class="lede">Résultats de MyBLS et d’Astropy sur les mêmes étoiles de Kepler. Les résultats du réseau de neurones ne sont pas encore disponibles.</p>
       </div>
       <div class="dataset-state">
         <span id="status-dot" class="status-dot"></span>
@@ -22,9 +22,9 @@
       </div>
     </header>
 
-    <section class="method-summaries" aria-label="Synthèse des deux méthodes">
+    <section class="method-summaries" aria-label="Synthèse par méthode">
       <p id="dataset-name" aria-live="polite">Chargement…</p>
-      <p class="hint" id="threshold-help">Les deux méthodes utilisent la même note : elle vérifie la forme des creux et leur répétition. Chaque curseur démarre au meilleur F1 de sa méthode.</p>
+      <p class="hint" id="threshold-help">MyBLS et Astropy utilisent la même note : elle vérifie la forme des creux et leur répétition. Chaque curseur démarre au meilleur F1 de sa méthode.</p>
       <article class="panel method-summary">
         <h2>MyBLS</h2>
         <div class="method-threshold">
@@ -74,12 +74,11 @@
         <table class="quality-table" aria-labelledby="quality-heading">
           <thead><tr><th scope="col">Indicateur</th><th scope="col">MyBLS</th><th scope="col">Astropy</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Précision<br><small class="hint score-help">Confirmées signalées ÷ total des alertes</small></th><td id="project-quality-precision" class="mono">—</td><td id="official-quality-precision" class="mono">—</td></tr>
-            <tr><th scope="row">Rappel<br><small class="hint score-help">Confirmées signalées ÷ total des étoiles avec planète confirmée</small></th><td id="project-quality-recall" class="mono">—</td><td id="official-quality-recall" class="mono">—</td></tr>
-            <tr><th scope="row">Score F1<br><small class="hint score-help">2 × précision × rappel ÷ (précision + rappel)</small></th><td id="project-quality-f1" class="mono">—</td><td id="official-quality-f1" class="mono">—</td></tr>
+            <tr><th scope="row">Précision</th><td id="project-quality-precision">—</td><td id="official-quality-precision">—</td></tr>
+            <tr><th scope="row">Rappel</th><td id="project-quality-recall">—</td><td id="official-quality-recall">—</td></tr>
+            <tr><th scope="row">Score F1</th><td id="project-quality-f1">—</td><td id="official-quality-f1">—</td></tr>
           </tbody>
         </table>
-        <p>Exemple : une méthode lance 10 alertes. Parmi elles, 3 correspondent à des étoiles avec une planète confirmée. Sa précision est de 3 ÷ 10 = 30 %. Or, l’échantillon contient 30 étoiles avec une planète confirmée : son rappel est donc de 3 ÷ 30 = 10 %. Son F1 vaut 2 × 30 × 10 ÷ (30 + 10) = 15 %. Ce score reste faible parce que la méthode manque la plupart des étoiles recherchées.</p>
       </article>
     </section>
 
@@ -110,6 +109,6 @@
     </section>
 
   </main>
-  <script src="app.js?v=1796132822971"></script>
+  <script src="app.js?v=1796136825051"></script>
 </body>
 </html>

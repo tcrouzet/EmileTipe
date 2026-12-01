@@ -27,11 +27,25 @@ test("Chaque curseur démarre au F1 maximal et reste indépendant", async () => 
       });
       assert.equal(await page.$eval("#" + method + "-f1", el => el.textContent),
         (100 * best).toFixed(1).replace(".", ",") + " %");
+      const alerts = rows.filter(row => row[method + "_score"] >= data.metadata.bls_comparison[method + "_f1_threshold"]);
+      const foundText = "Confirmées signalées (" + alerts.filter(row => row.real_positive).length + ")";
+      const alertText = "total des alertes (" + alerts.length + ")";
+      const confirmedText = "total des confirmées (" + confirmed + ")";
+      for (const [metric, formula] of Object.entries({
+        precision: foundText + " / " + alertText,
+        recall: foundText + " / " + confirmedText,
+        f1: "2 × " + foundText + " / [" + alertText + " + " + confirmedText + "]",
+      })) {
+        const cell = await page.$eval("#" + method + "-quality-" + metric, el => el.textContent);
+        assert.equal(cell.split(" = ")[0], formula);
+      }
     }
     const official = await page.$eval("#official-f1", el => el.textContent);
     await page.focus("#project-threshold");
     await page.keyboard.press("End");
     assert.equal(await page.$eval("#project-f1", el => el.textContent), "0,0 %");
+    assert.equal(await page.$eval("#project-quality-precision", el => el.textContent),
+      "Confirmées signalées (0) / total des alertes (0) : aucune alerte");
     assert.equal(await page.$eval("#official-f1", el => el.textContent), official);
   } finally {
     await browser.close();
