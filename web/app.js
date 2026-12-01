@@ -34,12 +34,13 @@ function renderMethodSummary(prefix, counts) {
   $(`${prefix}-precision`).textContent = `Précision : ${quality.precision}`;
   $(`${prefix}-recall`).textContent = `Rappel : ${quality.recall}`;
   const found = `Confirmées signalées (${counts.tp})`;
-  const alerts = `total des alertes (${counts.tp + counts.fp})`;
-  const confirmed = `total des confirmées (${counts.tp + counts.fn})`;
+  const falseAlerts = `témoins signalés à tort (${counts.fp})`;
+  const missed = `confirmées manquées (${counts.fn})`;
+  $(`${prefix}-quality-alerts`).textContent = `${found} + ${falseAlerts} = ${counts.tp + counts.fp}`;
   const calculations = {
-    precision: `${found} / ${alerts}`,
-    recall: `${found} / ${confirmed}`,
-    f1: `2 × ${found} / [${alerts} + ${confirmed}]`,
+    precision: `${counts.tp} / [${found} + ${falseAlerts}]`,
+    recall: `${counts.tp} / [${found} + ${missed}]`,
+    f1: `2 × ${counts.tp} / [2 × ${found} + ${falseAlerts} + ${missed}]`,
   };
   for (const [name, calculation] of Object.entries(calculations)) {
     const defined = Number.isFinite(scores[name]);
