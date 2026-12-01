@@ -1,7 +1,7 @@
 "use strict";
 
 const $ = (id) => document.getElementById(id);
-const state = { data: null };
+const state = { data: null, thresholds: {} };
 const methods = ["project", "official"];
 const percent = (value) => Number.isFinite(value) ? `${(100 * value).toFixed(1).replace(".", ",")} %` : "—";
 const ratio = (a, b) => b ? a / b : NaN;
@@ -143,7 +143,7 @@ function render(chartOnly = false) {
   if (!state.data) return;
   const { metadata, results } = state.data;
   const comparison = metadata.bls_comparison;
-  const thresholds = Object.fromEntries(methods.map((method) => [method, $(`${method}-threshold`).valueAsNumber]));
+  const thresholds = state.thresholds;
   const thresholdDecisions = withThresholds(comparison.decisions, thresholds);
   drawChart(thresholdDecisions, thresholds);
   if (chartOnly) return;
@@ -183,6 +183,8 @@ async function load() {
       const scores = comparison.decisions.map((row) => row[`${method}_score`]);
       slider.max = Math.max(...scores) * 1.05;
       slider.min = optimum === 0 ? 0 : Math.min(...scores.filter((score) => score > 0)) / 2;
+      // Le curseur peut arrondir la note limite et exclure l’étoile qui porte cette note.
+      state.thresholds[method] = optimum;
       slider.value = optimum;
       slider.disabled = false;
     }
@@ -196,6 +198,9 @@ async function load() {
   }
 }
 
-for (const method of methods) $(`${method}-threshold`).addEventListener("input", () => render());
+for (const method of methods) $(`${method}-threshold`).addEventListener("input", event => {
+  state.thresholds[method] = event.target.valueAsNumber;
+  render();
+});
 window.addEventListener("resize", () => render(true));
 load();
