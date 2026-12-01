@@ -51,7 +51,6 @@
           <div class="metric"><span>Score F1</span><strong id="official-f1">—</strong><small id="official-precision">Précision : —</small><small id="official-recall">Rappel : —</small></div>
         </div>
       </article>
-      <p class="hint">Le F1 combine la précision (part des alertes qui sont justes) et le rappel (part des systèmes confirmés qu’on retrouve). Si aucune planète n’est détectée, le F1 vaut zéro.</p>
     </section>
 
     <section class="dashboard-grid" aria-label="Matrices de confusion et qualité des détections">
@@ -75,11 +74,12 @@
         <table class="quality-table" aria-labelledby="quality-heading">
           <thead><tr><th scope="col">Indicateur</th><th scope="col">MyBLS</th><th scope="col">Astropy</th></tr></thead>
           <tbody>
-            <tr><th scope="row">Précision<br><small class="hint score-help">Part des alertes qui sont justes</small></th><td id="project-quality-precision" class="mono">—</td><td id="official-quality-precision" class="mono">—</td></tr>
-            <tr><th scope="row">Rappel<br><small class="hint score-help">Part des confirmées retrouvées</small></th><td id="project-quality-recall" class="mono">—</td><td id="official-quality-recall" class="mono">—</td></tr>
-            <tr><th scope="row">Score F1<br><small class="hint score-help">Combine la précision et le rappel</small></th><td id="project-quality-f1" class="mono">—</td><td id="official-quality-f1" class="mono">—</td></tr>
+            <tr><th scope="row">Précision<br><small class="hint score-help">Confirmées signalées ÷ total des alertes</small></th><td id="project-quality-precision" class="mono">—</td><td id="official-quality-precision" class="mono">—</td></tr>
+            <tr><th scope="row">Rappel<br><small class="hint score-help">Confirmées signalées ÷ total des étoiles avec planète confirmée</small></th><td id="project-quality-recall" class="mono">—</td><td id="official-quality-recall" class="mono">—</td></tr>
+            <tr><th scope="row">Score F1<br><small class="hint score-help">2 × précision × rappel ÷ (précision + rappel)</small></th><td id="project-quality-f1" class="mono">—</td><td id="official-quality-f1" class="mono">—</td></tr>
           </tbody>
         </table>
+        <p>Exemple : une méthode lance 10 alertes. Parmi elles, 3 correspondent à des étoiles avec une planète confirmée. Sa précision est de 3 ÷ 10 = 30 %. Or, l’échantillon contient 30 étoiles avec une planète confirmée : son rappel est donc de 3 ÷ 30 = 10 %. Son F1 vaut 2 × 30 × 10 ÷ (30 + 10) = 15 %. Ce score reste faible parce que la méthode manque la plupart des étoiles recherchées.</p>
       </article>
     </section>
 
