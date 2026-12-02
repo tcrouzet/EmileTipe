@@ -92,10 +92,10 @@
     code span.vs { color: #4070a0; } /* VerbatimString */
     code span.wa { color: #60a0b0; font-weight: bold; font-style: italic; } /* Warning */
   </style>
-  <link rel="stylesheet" href="styles.css?v=1796070057241" />
+  <link rel="stylesheet" href="styles.css?v=1796196639854" />
 </head>
 <body class="documentation">
-  <nav><a href="index.html?v=1796070057241">Accueil</a></nav>
+  <nav><a href="index.html?v=1796196639854">Accueil</a></nav>
 <h1 id="détecter-des-exoplanètes-dans-les-données-de-kepler">Détecter
 des exoplanètes dans les données de Kepler</h1>
 <p>Le but du projet est de comparer deux méthodes de détection :</p>
@@ -353,7 +353,8 @@ data/kepler_training/
 neuf chiffres, avec des zéros à gauche si nécessaire. Dans le nom du
 fichier, le code après le tiret identifie la période d'observation et
 <code>llc</code> indique une courbe de lumière à cadence longue.</p>
-<h2 id="3-prétraitement-dune-courbe">3. Prétraitement d'une courbe</h2>
+<h3 id="25-prétraitement-dune-courbe">2.5 Prétraitement d'une
+courbe</h3>
 <p>Le prétraitement utilisent les fichiers FITS déjà téléchargés.</p>
 <p>Kepler a déjà corrigé dans <code>PDCSAP_FLUX</code> plusieurs effets
 provoqués par l'instrument et le satellite. Le projet part de ce flux
@@ -397,7 +398,7 @@ choix peut aussi atténuer une vraie baisse très profonde.</li>
 <p>Chaque méthode peut lire la courbe d'une étoile avec <a
 href="https://github.com/tcrouzet/EmileTipe/blob/main/script/dataset/read_curves.py"><code>read_prepared_curve</code></a>.
 Cette fonction renvoie les dates des mesures et le flux préparé à chaque
-date, sans chercher de transit. Les <a href="curves.html?v=1796070057241">deux
+date, sans chercher de transit. Les <a href="curves.html?v=1796196639854">deux
 courbes d'exemple</a> sont aussi disponibles en CSV.</p>
 <p>Le chemin complet suivi par le programme est donc :</p>
 <pre class="text"><code>fichiers FITS déjà téléchargés
@@ -407,13 +408,13 @@ filtrage + normalisation de chaque quarter + assemblage
 retrait des variations lentes + écarts rapportés au bruit + limitation des extrêmes
       ↓
 courbe préparée dans un csv par étoile : dates et flux, que les méthodes peuvent lire</code></pre>
-<h2 id="4-comprendre-le-bls-avec-mybls-puis-astropy">4. Comprendre le
+<h2 id="3-comprendre-le-bls-avec-mybls-puis-astropy">3. Comprendre le
 BLS avec MyBLS, puis Astropy</h2>
-<h3 id="41-idée-intuitive">4.1 Idée intuitive</h3>
+<h3 id="31-idée-intuitive">3.1 Idée intuitive</h3>
 <p>MyBLS est le BLS pédagogique écrit dans
 <code>script/bls/mybls/</code>. Il reçoit uniquement les dates et le
-flux préparé décrits à la section 3. Il cherche un motif qui ressemble à
-une boîte :</p>
+flux préparé décrits à la section 2.5. Il cherche un motif qui ressemble
+à une boîte :</p>
 <pre class="text"><code>flux normal ────────┐       ┌─────────
                     │       │
 flux en transit     └───────┘</code></pre>
@@ -421,7 +422,7 @@ flux en transit     └───────┘</code></pre>
 bords arrondis et dépend de l'assombrissement centre-bord de l'étoile,
 mais une boîte donne une approximation rapide de trois propriétés : sa
 position, sa durée et sa profondeur.</p>
-<h3 id="42-pourquoi-ne-voit-on-pas-directement-les-transits-">4.2
+<h3 id="32-pourquoi-ne-voit-on-pas-directement-les-transits-">3.2
 Pourquoi ne voit-on pas directement les transits ?</h3>
 <p>Une période de 10 jours observée pendant 270 jours produit environ 27
 transits. Chaque transit peut ne durer que quelques heures. Sur le
@@ -433,7 +434,7 @@ superposer tous les intervalles de longueur <code>P</code>. Si
 des autres. Si <code>P</code> est incorrecte, les baisses se
 répartissent à des phases différentes et ne forment pas de motif
 stable.</p>
-<h3 id="43-calcul-de-la-phase">4.3 Calcul de la phase</h3>
+<h3 id="33-calcul-de-la-phase">3.3 Calcul de la phase</h3>
 <p>Pour une période d'essai <code>P</code> et une origine
 <code>t₀</code>, on transforme chaque date en phase :</p>
 <pre class="text"><code>φᵢ = partie fractionnaire de ((tᵢ - t₀) / P)</code></pre>
@@ -446,7 +447,7 @@ stable.</p>
 <p>Deux mesures séparées exactement de <code>P</code> jours ont la même
 phase. Replier la courbe revient à tracer <code>yᵢ</code> en fonction de
 <code>φᵢ</code> plutôt qu'en fonction de la date absolue.</p>
-<h3 id="44-ajustement-de-la-boîte">4.4 Ajustement de la boîte</h3>
+<h3 id="34-ajustement-de-la-boîte">3.4 Ajustement de la boîte</h3>
 <p>Pour chaque période, le BLS essaie également plusieurs durées et
 plusieurs positions de la boîte. Le modèle possède deux niveaux :</p>
 <pre class="text"><code>mᵢ = niveau normal             hors de la boîte
@@ -464,16 +465,16 @@ puis demande : « une petite boîte négative répétée améliore-t-elle
 nettement l'explication des données ? »</p>
 <p>Le calcul est répété pour un grand nombre de périodes. La période
 donnant le meilleur signal devient le candidat principal du système.</p>
-<h3 id="45-où-se-trouve-le-code-">4.5 Où se trouve le code ?</h3>
+<h3 id="35-où-se-trouve-le-code-">3.5 Où se trouve le code ?</h3>
 <p>Le code est séparé selon son rôle :</p>
 <pre class="text"><code>script/bls/
 ├── mybls/           implémentation pédagogique écrite dans ce projet
 └── astropy/         appel à la bibliothèque scientifique Astropy</code></pre>
-<p>La section 3 décrit la préparation dans <code>script/dataset/</code>.
-Les sections 4.3 à 4.9 expliquent les fonctions de <code>mybls/</code>.
-Astropy est expliqué ensuite, après que le calcul simple a été
-entièrement déroulé.</p>
-<h3 id="46-construire-la-liste-des-périodes">4.6 Construire la liste des
+<p>La section 2.5 décrit la préparation dans
+<code>script/dataset/</code>. Les sections 3.3 à 3.9 expliquent les
+fonctions de <code>mybls/</code>. Astropy est expliqué ensuite, après
+que le calcul simple a été entièrement déroulé.</p>
+<h3 id="36-construire-la-liste-des-périodes">3.6 Construire la liste des
 périodes</h3>
 <p>MyBLS ne connaît pas la période de la planète.
 <code>period_grid(minimum, maximum, count)</code> dans
@@ -494,7 +495,7 @@ jour ;</li>
 <li>100 positions possibles de la boîte dans le cycle ;</li>
 <li>tous les couples période, durée et position ainsi formés.</li>
 </ol>
-<h3 id="47-organiser-tous-les-essais">4.7 Organiser tous les essais</h3>
+<h3 id="37-organiser-tous-les-essais">3.7 Organiser tous les essais</h3>
 <p><code>box_least_squares</code> dans <code>search.py</code> organise
 les essais ainsi :</p>
 <pre class="text"><code>pour chaque période
@@ -502,13 +503,13 @@ les essais ainsi :</p>
         pour chacune des 100 positions
             ajuster la boîte
             mesurer son erreur</code></pre>
-<h3 id="48-garder-la-meilleure-boîte">4.8 Garder la meilleure boîte</h3>
+<h3 id="38-garder-la-meilleure-boîte">3.8 Garder la meilleure boîte</h3>
 <p>La puissance MyBLS est :</p>
 <pre class="text"><code>puissance = erreur du modèle constant - erreur du modèle avec boîte</code></pre>
 <p>La boîte qui maximise cette réduction d'erreur devient le résultat
 MyBLS. Une grande puissance signifie que les deux niveaux de la boîte
 expliquent mieux la courbe qu'une luminosité constante.</p>
-<h3 id="49-lire-le-résultat-mybls">4.9 Lire le résultat MyBLS</h3>
+<h3 id="39-lire-le-résultat-mybls">3.9 Lire le résultat MyBLS</h3>
 <table>
 <thead>
 <tr>
@@ -586,7 +587,7 @@ résultat</td>
 </tr>
 </tbody>
 </table>
-<h3 id="410-exemple-minimal-complet">4.10 Exemple minimal complet</h3>
+<h3 id="310-exemple-minimal-complet">3.10 Exemple minimal complet</h3>
 <p>Cet exemple fabrique une baisse de <code>2 %</code>, longue de
 <code>0,16</code> jour et répétée tous les deux jours :</p>
 <div class="sourceCode" id="cb18"><pre
@@ -612,7 +613,7 @@ class="sourceCode python"><code class="sourceCode python"><span id="cb18-1"><a h
 <p>Le résultat attendu est une période proche de <code>2</code> jours,
 une durée proche de <code>0,16</code> jour et une profondeur proche de
 <code>0,02</code>.</p>
-<h3 id="411-domaine-exploré-par-astropy">4.11 Domaine exploré par
+<h3 id="311-domaine-exploré-par-astropy">3.11 Domaine exploré par
 Astropy</h3>
 <p>L'implémentation sépare la recherche en trois bandes :</p>
 <table>
@@ -672,7 +673,7 @@ positifs d'entraînement :</p>
 <p>Passer de 100 000 à 200 000 ne retrouve aucun système supplémentaire
 dans ce test. La grille de 100 000 est donc conservée pour réduire le
 temps de calcul.</p>
-<h3 id="412-pourquoi-utiliser-astropy-">4.12 Pourquoi utiliser Astropy
+<h3 id="312-pourquoi-utiliser-astropy-">3.12 Pourquoi utiliser Astropy
 ?</h3>
 <p>Le calcul est réalisé par <a
 href="https://docs.astropy.org/en/stable/timeseries/bls.html"><code>astropy.timeseries.BoxLeastSquares</code></a>,
@@ -700,7 +701,7 @@ v5</a>.</li>
 </ul>
 <p>La dépendance est bornée dans <code>requirements.txt</code> à
 <code>astropy&gt;=8,&lt;9</code>.</p>
-<h3 id="413-ce-que-renvoie-astropy-pour-un-système">4.13 Ce que renvoie
+<h3 id="313-ce-que-renvoie-astropy-pour-un-système">3.13 Ce que renvoie
 Astropy pour un système</h3>
 <p>Pour le meilleur motif trouvé, le programme enregistre notamment
 :</p>
@@ -746,16 +747,16 @@ Astropy pour un système</h3>
 planète. Il faut donc encore décider si ce meilleur motif est
 suffisamment crédible.</p>
 <hr />
-<h2 id="5-du-meilleur-motif-à-une-décision-binaire">5. Du meilleur motif
+<h2 id="4-du-meilleur-motif-à-une-décision-binaire">4. Du meilleur motif
 à une décision binaire</h2>
-<h3 id="51-pourquoi-la-puissance-bls-seule-ne-suffit-pas">5.1 Pourquoi
+<h3 id="41-pourquoi-la-puissance-bls-seule-ne-suffit-pas">4.1 Pourquoi
 la puissance BLS seule ne suffit pas</h3>
 <p>MyBLS et Astropy trouvent toujours leur meilleur motif, y compris
 dans une courbe sans planète. Une étoile variable, une binaire à
 éclipses ou une discontinuité instrumentale peut ressembler à une boîte.
 Il faut donc transformer le résultat de chaque méthode en score, puis
 définir à partir de quel score la réponse devient positive.</p>
-<h3 id="52-deux-recherches-une-seule-note">5.2 Deux recherches, une
+<h3 id="42-deux-recherches-une-seule-note">4.2 Deux recherches, une
 seule note</h3>
 <p>Les deux moteurs lisent la même courbe préparée. Chacun propose une
 période, une durée et le milieu d’un transit. La puissance de MyBLS et
@@ -767,7 +768,7 @@ ensuite les deux candidats avec le même calcul. Pour MyBLS,
 <code>compute_stats</code> d’Astropy mesure la boîte déjà trouvée ; il
 ne recherche pas une nouvelle période. Le catalogue sert à vérifier les
 décisions, pas à calculer la note.</p>
-<h3 id="53-note-commune-des-transits">5.3 Note commune des transits</h3>
+<h3 id="43-note-commune-des-transits">4.3 Note commune des transits</h3>
 <p>Le calcul compare la boîte proposée à une oscillation lisse et
 vérifie que les creux se répètent d’un passage à l’autre.</p>
 <p>On note :</p>
@@ -791,7 +792,7 @@ diffèrent plus que ne l’explique le bruit de mesure, la note baisse : un
 creux isolé ne doit pas suffire. Ce contrôle s’inspire des <a
 href="https://arxiv.org/abs/1302.7029">tests de cohérence de l’équipe
 Kepler</a> ; Astropy fournit les mesures, le projet calcule la note.</p>
-<h3 id="54-choix-du-seuil-dalerte">5.4 Choix du seuil d’alerte</h3>
+<h3 id="44-choix-du-seuil-dalerte">4.4 Choix du seuil d’alerte</h3>
 <p>Une décision nécessite un seuil <code>T</code> :</p>
 <pre class="text"><code>si S ≥ T : système déclaré détecté
 si S &lt; T : système déclaré non détecté</code></pre>
@@ -800,11 +801,11 @@ de faux positifs. Un seuil élevé réduit les fausses alertes mais manque
 des planètes.</p>
 <p>Les deux méthodes choisissent leur seuil de validation en maximisant
 le F1. Dans le dashboard, les curseurs s’ouvrent au meilleur F1 sur les
-étoiles affichées (voir section 8.5).</p>
+étoiles affichées (voir section 7.5).</p>
 <hr />
-<h2 id="6-comment-lire-les-résultats-">6. Comment lire les résultats
+<h2 id="5-comment-lire-les-résultats-">5. Comment lire les résultats
 ?</h2>
-<h3 id="61-les-quatre-cas-possibles">6.1 Les quatre cas possibles</h3>
+<h3 id="51-les-quatre-cas-possibles">5.1 Les quatre cas possibles</h3>
 <table>
 <thead>
 <tr>
@@ -838,35 +839,35 @@ le F1. Dans le dashboard, les curseurs s’ouvrent au meilleur F1 sur les
 </table>
 <p>Le dashboard affiche une matrice pour chaque méthode. Les compteurs
 se mettent à jour quand on déplace son curseur.</p>
-<h3 id="62-précision">6.2 Précision</h3>
+<h3 id="52-précision">5.2 Précision</h3>
 <p>La précision répond à la question :</p>
 <blockquote>
 <p>Parmi les systèmes signalés par le BLS, combien sont réellement
 confirmés dans le catalogue ?</p>
 </blockquote>
 <pre class="text"><code>précision = TP / (TP + FP)</code></pre>
-<h3 id="63-rappel">6.3 Rappel</h3>
+<h3 id="53-rappel">5.3 Rappel</h3>
 <p>Le rappel répond à une autre question :</p>
 <blockquote>
 <p>Parmi tous les systèmes confirmés du dataset, combien sont retrouvés
 ?</p>
 </blockquote>
 <pre class="text"><code>rappel = TP / (TP + FN)</code></pre>
-<h3 id="64-f1">6.4 F1</h3>
+<h3 id="54-f1">5.4 F1</h3>
 <p>Le score F1 est la moyenne harmonique de la précision et du rappel
 :</p>
 <pre class="text"><code>F1 = 2 × précision × rappel / (précision + rappel)</code></pre>
 <p>Il devient faible si l'une des deux grandeurs est faible. Il permet
 de rechercher un compromis, mais il ne remplace pas l'examen séparé de
 la précision et du rappel.</p>
-<h3 id="65-pourquoi-le-pourcentage-de-bonnes-décisions-est-trompeur">6.5
+<h3 id="55-pourquoi-le-pourcentage-de-bonnes-décisions-est-trompeur">5.5
 Pourquoi le pourcentage de bonnes décisions est trompeur</h3>
 <p>Le jeu contient 2 970 témoins sur 3 000 étoiles. Répondre « pas de
 planète » partout donnerait 99 % de bonnes décisions et aucune planète
 retrouvée. C’est pourquoi le dashboard met en avant la précision, le
 rappel et le F1.</p>
 <h3
-id="66-période-retrouvée-et-classification-ne-sont-pas-identiques">6.6
+id="56-période-retrouvée-et-classification-ne-sont-pas-identiques">5.6
 Période retrouvée et classification ne sont pas identiques</h3>
 <p>Une étoile avec une planète confirmée compte comme un vrai positif si
 elle est signalée, même si le BLS propose une mauvaise période. Pour
@@ -875,7 +876,7 @@ période du catalogue. Un résultat exactement deux fois plus court ou
 plus long peut correspondre à une répétition du motif plutôt qu’à la
 véritable période.</p>
 <hr />
-<h2 id="7-comment-comparer-correctement-le-futur-réseau-de-neurones-">7.
+<h2 id="6-comment-comparer-correctement-le-futur-réseau-de-neurones-">6.
 Comment comparer correctement le futur réseau de neurones ?</h2>
 <p>La comparaison devra respecter au minimum les règles suivantes :</p>
 <ol type="1">
@@ -904,13 +905,13 @@ variabilité stellaire ou artefacts caractéristiques. Mais cette
 conclusion ne sera valable que si aucune information du catalogue
 n'entre accidentellement dans ses données d'entrée.</p>
 <hr />
-<h2 id="8-reproduire-lexpérience">8. Reproduire l'expérience</h2>
-<h3 id="81-installation">8.1 Installation</h3>
+<h2 id="7-reproduire-lexpérience">7. Reproduire l'expérience</h2>
+<h3 id="71-installation">7.1 Installation</h3>
 <div class="sourceCode" id="cb25"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb25-1"><a href="#cb25-1" aria-hidden="true" tabindex="-1"></a><span class="ex">python3</span> <span class="at">-m</span> venv .venv</span>
 <span id="cb25-2"><a href="#cb25-2" aria-hidden="true" tabindex="-1"></a><span class="bu">source</span> .venv/bin/activate</span>
 <span id="cb25-3"><a href="#cb25-3" aria-hidden="true" tabindex="-1"></a><span class="ex">pip</span> install <span class="at">-r</span> requirements.txt</span></code></pre></div>
-<h3 id="82-construire-ou-reprendre-le-dataset">8.2 Construire ou
+<h3 id="72-construire-ou-reprendre-le-dataset">7.2 Construire ou
 reprendre le dataset</h3>
 <p>Depuis la racine du projet, lancer le script du jeu à construire
 :</p>
@@ -920,7 +921,7 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb26-1"><a href=
 <p>Chaque script construit le manifeste, réutilise les FITS valides et
 prépare les courbes. Si le jeu de comparaison change, recalculer les
 scores des deux méthodes avant de régénérer le dashboard.</p>
-<h3 id="83-calculer-les-scores-mybls">8.3 Calculer les scores MyBLS</h3>
+<h3 id="73-calculer-les-scores-mybls">7.3 Calculer les scores MyBLS</h3>
 <div class="sourceCode" id="cb27"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb27-1"><a href="#cb27-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_mybls <span class="at">--split</span> train <span class="dt">\</span></span>
 <span id="cb27-2"><a href="#cb27-2" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-mybls-train.json</span>
@@ -928,7 +929,7 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb27-1"><a href=
 <span id="cb27-4"><a href="#cb27-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-mybls-validation.json</span>
 <span id="cb27-5"><a href="#cb27-5" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_mybls <span class="at">--split</span> test <span class="dt">\</span></span>
 <span id="cb27-6"><a href="#cb27-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-mybls-test.json</span></code></pre></div>
-<h3 id="84-calculer-les-scores-astropy">8.4 Calculer les scores
+<h3 id="74-calculer-les-scores-astropy">7.4 Calculer les scores
 Astropy</h3>
 <div class="sourceCode" id="cb28"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb28-1"><a href="#cb28-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_fits <span class="at">--split</span> train <span class="dt">\</span></span>
@@ -937,7 +938,7 @@ class="sourceCode bash"><code class="sourceCode bash"><span id="cb28-1"><a href=
 <span id="cb28-4"><a href="#cb28-4" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-official-validation.json</span>
 <span id="cb28-5"><a href="#cb28-5" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.evaluate_fits <span class="at">--split</span> test <span class="dt">\</span></span>
 <span id="cb28-6"><a href="#cb28-6" aria-hidden="true" tabindex="-1"></a>  <span class="at">--output</span> data/bls-official-test.json</span></code></pre></div>
-<h3 id="85-régénérer-le-dashboard">8.5 Régénérer le dashboard</h3>
+<h3 id="75-régénérer-le-dashboard">7.5 Régénérer le dashboard</h3>
 <div class="sourceCode" id="cb29"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb29-1"><a href="#cb29-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./webgen.sh</span></span></code></pre></div>
 <p>Le dashboard compare les deux méthodes sur les 3 000 étoiles : 30
@@ -947,11 +948,11 @@ n’est donc pas un test indépendant. Les notes brutes des deux méthodes
 partagent un axe logarithmique, sans changement d’échelle par méthode.
 Chaque curseur déplace sa ligne et met à jour les alertes, la matrice et
 les indicateurs de sa méthode.</p>
-<h3 id="86-régénérer-la-figure-dexemple">8.6 Régénérer la figure
+<h3 id="76-régénérer-la-figure-dexemple">7.6 Régénérer la figure
 d'exemple</h3>
 <div class="sourceCode" id="cb30"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb30-1"><a href="#cb30-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> script.plot_system_example</span></code></pre></div>
-<h3 id="87-lancer-le-dashboard-localement">8.7 Lancer le dashboard
+<h3 id="77-lancer-le-dashboard-localement">7.7 Lancer le dashboard
 localement</h3>
 <div class="sourceCode" id="cb31"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb31-1"><a href="#cb31-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> web/server.py</span></code></pre></div>
@@ -960,11 +961,11 @@ href="http://localhost:8000">http://localhost:8000</a>. La version
 publique est déployée automatiquement sur <a
 href="https://tcrouzet.github.io/EmileTipe/">GitHub Pages</a> lorsque
 <code>web/</code> change sur <code>main</code>.</p>
-<h3 id="88-exécuter-les-tests">8.8 Exécuter les tests</h3>
+<h3 id="78-exécuter-les-tests">7.8 Exécuter les tests</h3>
 <div class="sourceCode" id="cb32"><pre
 class="sourceCode bash"><code class="sourceCode bash"><span id="cb32-1"><a href="#cb32-1" aria-hidden="true" tabindex="-1"></a><span class="ex">./python.sh</span> <span class="at">-m</span> unittest discover <span class="at">-s</span> tools/tests <span class="at">-v</span></span></code></pre></div>
 <hr />
-<h2 id="9-fichiers-importants">9. Fichiers importants</h2>
+<h2 id="8-fichiers-importants">8. Fichiers importants</h2>
 <pre class="text"><code>data/kepler_3000/
   manifest.csv                 un système et son label par ligne
   fits/&lt;KIC&gt;/*.fits            observations, non publiées dans Git

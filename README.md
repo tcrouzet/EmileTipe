@@ -194,7 +194,7 @@ data/kepler_training/
 Le nom du sous-dossier est l'identifiant `kepid` écrit sur neuf chiffres, avec des zéros à gauche si nécessaire. Dans le nom du fichier, le code après le tiret identifie la période d'observation et `llc` indique une courbe de lumière à cadence longue.
 
 
-## 3. Prétraitement d'une courbe
+### 2.5 Prétraitement d'une courbe
 
 Le prétraitement utilisent les fichiers FITS déjà téléchargés.
 
@@ -226,11 +226,11 @@ courbe préparée dans un csv par étoile : dates et flux, que les méthodes peu
 ```
 
 
-## 4. Comprendre le BLS avec MyBLS, puis Astropy
+## 3. Comprendre le BLS avec MyBLS, puis Astropy
 
-### 4.1 Idée intuitive
+### 3.1 Idée intuitive
 
-MyBLS est le BLS pédagogique écrit dans `script/bls/mybls/`. Il reçoit uniquement les dates et le flux préparé décrits à la section 3. Il cherche un motif qui ressemble à une boîte :
+MyBLS est le BLS pédagogique écrit dans `script/bls/mybls/`. Il reçoit uniquement les dates et le flux préparé décrits à la section 2.5. Il cherche un motif qui ressemble à une boîte :
 
 ```text
 flux normal ────────┐       ┌─────────
@@ -241,14 +241,14 @@ flux en transit     └───────┘
 Le modèle est volontairement simple. Un vrai transit possède des bords arrondis et dépend de l'assombrissement centre-bord de l'étoile, mais une boîte donne une approximation rapide de trois propriétés : sa position, sa durée et sa profondeur.
 
 
-### 4.2 Pourquoi ne voit-on pas directement les transits ?
+### 3.2 Pourquoi ne voit-on pas directement les transits ?
 
 Une période de 10 jours observée pendant 270 jours produit environ 27 transits. Chaque transit peut ne durer que quelques heures. Sur le graphique complet, ces petites baisses sont noyées parmi des milliers de points.
 
 L'idée est donc de tester une période `P`, puis de superposer tous les intervalles de longueur `P`. Si `P` est correcte, les transits se placent les uns au-dessus des autres. Si `P` est incorrecte, les baisses se répartissent à des phases différentes et ne forment pas de motif stable.
 
 
-### 4.3 Calcul de la phase
+### 3.3 Calcul de la phase
 
 Pour une période d'essai `P` et une origine `t₀`, on transforme chaque date en phase :
 
@@ -265,7 +265,7 @@ La phase est comprise entre 0 et 1 :
 Deux mesures séparées exactement de `P` jours ont la même phase. Replier la courbe revient à tracer `yᵢ` en fonction de `φᵢ` plutôt qu'en fonction de la date absolue.
 
 
-### 4.4 Ajustement de la boîte
+### 3.4 Ajustement de la boîte
 
 Pour chaque période, le BLS essaie également plusieurs durées et plusieurs positions de la boîte. Le modèle possède deux niveaux :
 
@@ -286,7 +286,7 @@ Autrement dit, il compare la courbe à une ligne presque constante puis demande 
 
 Le calcul est répété pour un grand nombre de périodes. La période donnant le meilleur signal devient le candidat principal du système.
 
-### 4.5 Où se trouve le code ?
+### 3.5 Où se trouve le code ?
 
 Le code est séparé selon son rôle :
 
@@ -296,9 +296,9 @@ script/bls/
 └── astropy/         appel à la bibliothèque scientifique Astropy
 ```
 
-La section 3 décrit la préparation dans `script/dataset/`. Les sections 4.3 à 4.9 expliquent les fonctions de `mybls/`. Astropy est expliqué ensuite, après que le calcul simple a été entièrement déroulé.
+La section 2.5 décrit la préparation dans `script/dataset/`. Les sections 3.3 à 3.9 expliquent les fonctions de `mybls/`. Astropy est expliqué ensuite, après que le calcul simple a été entièrement déroulé.
 
-### 4.6 Construire la liste des périodes
+### 3.6 Construire la liste des périodes
 
 MyBLS ne connaît pas la période de la planète. `period_grid(minimum, maximum, count)` dans `script/bls/mybls/search.py` construit une liste régulièrement espacée. L'évaluation réelle appelle :
 
@@ -320,7 +320,7 @@ Pour chacune des 300 périodes, MyBLS essaie :
 2. 100 positions possibles de la boîte dans le cycle ;
 3. tous les couples période, durée et position ainsi formés.
 
-### 4.7 Organiser tous les essais
+### 3.7 Organiser tous les essais
 
 `box_least_squares` dans `search.py` organise les essais ainsi :
 
@@ -332,7 +332,7 @@ pour chaque période
             mesurer son erreur
 ```
 
-### 4.8 Garder la meilleure boîte
+### 3.8 Garder la meilleure boîte
 
 La puissance MyBLS est :
 
@@ -342,7 +342,7 @@ puissance = erreur du modèle constant - erreur du modèle avec boîte
 
 La boîte qui maximise cette réduction d'erreur devient le résultat MyBLS. Une grande puissance signifie que les deux niveaux de la boîte expliquent mieux la courbe qu'une luminosité constante.
 
-### 4.9 Lire le résultat MyBLS
+### 3.9 Lire le résultat MyBLS
 
 | Champ | Signification |
 |---|---|
@@ -367,7 +367,7 @@ Les fichiers MyBLS suivent exactement ces étapes :
 | `search.py` | construit les périodes, organise les essais et renvoie le meilleur résultat |
 | `script/evaluate_mybls.py` | charge les courbes, calcule les scores et applique le seuil |
 
-### 4.10 Exemple minimal complet
+### 3.10 Exemple minimal complet
 
 Cet exemple fabrique une baisse de `2 %`, longue de `0,16` jour et répétée tous les deux jours :
 
@@ -395,7 +395,7 @@ print(result.depth)
 
 Le résultat attendu est une période proche de `2` jours, une durée proche de `0,16` jour et une profondeur proche de `0,02`.
 
-### 4.11 Domaine exploré par Astropy
+### 3.11 Domaine exploré par Astropy
 
 L'implémentation sépare la recherche en trois bandes :
 
@@ -417,7 +417,7 @@ Une étude de convergence a vérifié la densité de la grille sur les 32 positi
 
 Passer de 100 000 à 200 000 ne retrouve aucun système supplémentaire dans ce test. La grille de 100 000 est donc conservée pour réduire le temps de calcul.
 
-### 4.12 Pourquoi utiliser Astropy ?
+### 3.12 Pourquoi utiliser Astropy ?
 
 Le calcul est réalisé par [`astropy.timeseries.BoxLeastSquares`](https://docs.astropy.org/en/stable/timeseries/bls.html), avec :
 
@@ -440,7 +440,7 @@ Références :
 
 La dépendance est bornée dans `requirements.txt` à `astropy>=8,<9`.
 
-### 4.13 Ce que renvoie Astropy pour un système
+### 3.13 Ce que renvoie Astropy pour un système
 
 Pour le meilleur motif trouvé, le programme enregistre notamment :
 
@@ -458,19 +458,19 @@ Le BLS trouve toujours son meilleur motif, même sur une étoile sans planète. 
 
 ---
 
-## 5. Du meilleur motif à une décision binaire
+## 4. Du meilleur motif à une décision binaire
 
-### 5.1 Pourquoi la puissance BLS seule ne suffit pas
+### 4.1 Pourquoi la puissance BLS seule ne suffit pas
 
 MyBLS et Astropy trouvent toujours leur meilleur motif, y compris dans une courbe sans planète. Une étoile variable, une binaire à éclipses ou une discontinuité instrumentale peut ressembler à une boîte. Il faut donc transformer le résultat de chaque méthode en score, puis définir à partir de quel score la réponse devient positive.
 
-### 5.2 Deux recherches, une seule note
+### 4.2 Deux recherches, une seule note
 
 Les deux moteurs lisent la même courbe préparée. Chacun propose une période, une durée et le milieu d’un transit. La puissance de MyBLS et le rapport signal sur bruit d’Astropy servent à choisir leur meilleure boîte, mais ne servent pas à comparer leurs notes.
 
 [`script/bls/scoring.py`](script/bls/scoring.py) note ensuite les deux candidats avec le même calcul. Pour MyBLS, `compute_stats` d’Astropy mesure la boîte déjà trouvée ; il ne recherche pas une nouvelle période. Le catalogue sert à vérifier les décisions, pas à calculer la note.
 
-### 5.3 Note commune des transits
+### 4.3 Note commune des transits
 
 Le calcul compare la boîte proposée à une oscillation lisse et vérifie que les creux se répètent d’un passage à l’autre.
 
@@ -489,7 +489,7 @@ Dans la convention renvoyée ici par Astropy, une valeur négative de `ΔlogL_ha
 
 Le projet vérifie ensuite que les passages se ressemblent. Il faut des mesures pendant au moins trois passages prévus. Si leurs profondeurs diffèrent plus que ne l’explique le bruit de mesure, la note baisse : un creux isolé ne doit pas suffire. Ce contrôle s’inspire des [tests de cohérence de l’équipe Kepler](https://arxiv.org/abs/1302.7029) ; Astropy fournit les mesures, le projet calcule la note.
 
-### 5.4 Choix du seuil d’alerte
+### 4.4 Choix du seuil d’alerte
 
 Une décision nécessite un seuil `T` :
 
@@ -500,13 +500,13 @@ si S < T : système déclaré non détecté
 
 Un seuil faible retrouve davantage de planètes mais accepte davantage de faux positifs. Un seuil élevé réduit les fausses alertes mais manque des planètes.
 
-Les deux méthodes choisissent leur seuil de validation en maximisant le F1. Dans le dashboard, les curseurs s’ouvrent au meilleur F1 sur les étoiles affichées (voir section 8.5).
+Les deux méthodes choisissent leur seuil de validation en maximisant le F1. Dans le dashboard, les curseurs s’ouvrent au meilleur F1 sur les étoiles affichées (voir section 7.5).
 
 ---
 
-## 6. Comment lire les résultats ?
+## 5. Comment lire les résultats ?
 
-### 6.1 Les quatre cas possibles
+### 5.1 Les quatre cas possibles
 
 | Vérité du catalogue | Décision BLS | Nom |
 |---|---|---|
@@ -517,7 +517,7 @@ Les deux méthodes choisissent leur seuil de validation en maximisant le F1. Dan
 
 Le dashboard affiche une matrice pour chaque méthode. Les compteurs se mettent à jour quand on déplace son curseur.
 
-### 6.2 Précision
+### 5.2 Précision
 
 La précision répond à la question :
 
@@ -527,7 +527,7 @@ La précision répond à la question :
 précision = TP / (TP + FP)
 ```
 
-### 6.3 Rappel
+### 5.3 Rappel
 
 Le rappel répond à une autre question :
 
@@ -537,7 +537,7 @@ Le rappel répond à une autre question :
 rappel = TP / (TP + FN)
 ```
 
-### 6.4 F1
+### 5.4 F1
 
 Le score F1 est la moyenne harmonique de la précision et du rappel :
 
@@ -547,17 +547,17 @@ F1 = 2 × précision × rappel / (précision + rappel)
 
 Il devient faible si l'une des deux grandeurs est faible. Il permet de rechercher un compromis, mais il ne remplace pas l'examen séparé de la précision et du rappel.
 
-### 6.5 Pourquoi le pourcentage de bonnes décisions est trompeur
+### 5.5 Pourquoi le pourcentage de bonnes décisions est trompeur
 
 Le jeu contient 2 970 témoins sur 3 000 étoiles. Répondre « pas de planète » partout donnerait 99 % de bonnes décisions et aucune planète retrouvée. C’est pourquoi le dashboard met en avant la précision, le rappel et le F1.
 
-### 6.6 Période retrouvée et classification ne sont pas identiques
+### 5.6 Période retrouvée et classification ne sont pas identiques
 
 Une étoile avec une planète confirmée compte comme un vrai positif si elle est signalée, même si le BLS propose une mauvaise période. Pour vérifier l’orbite, comparer dans le tableau la période trouvée à la période du catalogue. Un résultat exactement deux fois plus court ou plus long peut correspondre à une répétition du motif plutôt qu’à la véritable période.
 
 ---
 
-## 7. Comment comparer correctement le futur réseau de neurones ?
+## 6. Comment comparer correctement le futur réseau de neurones ?
 
 La comparaison devra respecter au minimum les règles suivantes :
 
@@ -575,9 +575,9 @@ Le réseau pourrait être meilleur parce qu'il peut apprendre des formes plus co
 
 ---
 
-## 8. Reproduire l'expérience
+## 7. Reproduire l'expérience
 
-### 8.1 Installation
+### 7.1 Installation
 
 ```bash
 python3 -m venv .venv
@@ -585,7 +585,7 @@ source .venv/bin/activate
 pip install -r requirements.txt
 ```
 
-### 8.2 Construire ou reprendre le dataset
+### 7.2 Construire ou reprendre le dataset
 
 Depuis la racine du projet, lancer le script du jeu à construire :
 
@@ -596,7 +596,7 @@ Depuis la racine du projet, lancer le script du jeu à construire :
 
 Chaque script construit le manifeste, réutilise les FITS valides et prépare les courbes. Si le jeu de comparaison change, recalculer les scores des deux méthodes avant de régénérer le dashboard.
 
-### 8.3 Calculer les scores MyBLS
+### 7.3 Calculer les scores MyBLS
 
 ```bash
 ./python.sh -m script.evaluate_mybls --split train \
@@ -607,7 +607,7 @@ Chaque script construit le manifeste, réutilise les FITS valides et prépare le
   --output data/bls-mybls-test.json
 ```
 
-### 8.4 Calculer les scores Astropy
+### 7.4 Calculer les scores Astropy
 
 ```bash
 ./python.sh -m script.evaluate_fits --split train \
@@ -618,7 +618,7 @@ Chaque script construit le manifeste, réutilise les FITS valides et prépare le
   --output data/bls-official-test.json
 ```
 
-### 8.5 Régénérer le dashboard
+### 7.5 Régénérer le dashboard
 
 ```bash
 ./webgen.sh
@@ -626,13 +626,13 @@ Chaque script construit le manifeste, réutilise les FITS valides et prépare le
 
 Le dashboard compare les deux méthodes sur les 3 000 étoiles : 30 avec planète confirmée et 2 970 témoins. Au chargement, chaque curseur se place au seuil qui maximise le F1 sur ces mêmes étoiles. Ce bilan n’est donc pas un test indépendant. Les notes brutes des deux méthodes partagent un axe logarithmique, sans changement d’échelle par méthode. Chaque curseur déplace sa ligne et met à jour les alertes, la matrice et les indicateurs de sa méthode.
 
-### 8.6 Régénérer la figure d'exemple
+### 7.6 Régénérer la figure d'exemple
 
 ```bash
 ./python.sh -m script.plot_system_example
 ```
 
-### 8.7 Lancer le dashboard localement
+### 7.7 Lancer le dashboard localement
 
 ```bash
 ./python.sh web/server.py
@@ -640,7 +640,7 @@ Le dashboard compare les deux méthodes sur les 3 000 étoiles : 30 avec planèt
 
 Puis ouvrir <http://localhost:8000>. La version publique est déployée automatiquement sur [GitHub Pages](https://tcrouzet.github.io/EmileTipe/) lorsque `web/` change sur `main`.
 
-### 8.8 Exécuter les tests
+### 7.8 Exécuter les tests
 
 ```bash
 ./python.sh -m unittest discover -s tools/tests -v
@@ -648,7 +648,7 @@ Puis ouvrir <http://localhost:8000>. La version publique est déployée automati
 
 ---
 
-## 9. Fichiers importants
+## 8. Fichiers importants
 
 ```text
 data/kepler_3000/
